@@ -61,8 +61,8 @@ export const RF = {
 // old-style Cormorant Garamond guessed earlier — and the mono is IBM Plex
 // Mono, not JetBrains. See DESIGN.md.
 export const FONT = {
-  display: "'Bodoni Moda', Didot, Georgia, serif", // masthead + numerals
-  body: "'Bodoni Moda', Didot, Georgia, serif",    // reading text
+  display: "'Bodoni Moda Variable', 'Bodoni Moda', Didot, Georgia, serif", // masthead + numerals
+  body: "'Bodoni Moda Variable', 'Bodoni Moda', Didot, Georgia, serif",    // reading text
   code: "'IBM Plex Mono', 'Consolas', monospace",  // labels, meta, paths
   ui: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", // controls only
 } as const;
