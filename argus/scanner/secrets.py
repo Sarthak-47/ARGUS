@@ -39,6 +39,11 @@ _SECRET_PATTERNS: list[tuple[str, Severity, re.Pattern]] = [
     ("Twilio Account SID", Severity.HIGH, re.compile(r"\bAC[0-9a-fA-F]{32}\b")),
     ("SendGrid API Key", Severity.HIGH, re.compile(r"\bSG\.[0-9A-Za-z_\-]{22}\.[0-9A-Za-z_\-]{43}\b")),
     ("OpenAI API Key", Severity.CRITICAL, re.compile(r"\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b")),
+    # Current OpenAI formats: project, service-account and admin keys. Each
+    # embeds "T3BlbkFJ" (base64 for "OpenAI"), which keeps this from matching
+    # other sk- prefixed tokens.
+    ("OpenAI API Key", Severity.CRITICAL,
+     re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{20,}T3BlbkFJ[A-Za-z0-9_\-]{20,}")),
     ("Anthropic API Key", Severity.CRITICAL, re.compile(r"\bsk-ant-[0-9A-Za-z_\-]{20,}\b")),
     ("Private Key Block", Severity.CRITICAL, re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
     ("JWT", Severity.MEDIUM, re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b")),
@@ -261,7 +266,10 @@ def scan_secrets(root: Path) -> list[Finding]:
         for fn in filenames:
             name_lc = fn.lower()
             ext = Path(fn).suffix.lower()
-            if ext not in _TEXT_EXT and name_lc not in _ALWAYS_SCAN:
+            # .env.local / .env.production / .env.staging … have no ".env"
+            # suffix (Path sees ".local"), so match the dotenv family by name.
+            is_dotenv = name_lc == ".env" or name_lc.startswith(".env.")
+            if ext not in _TEXT_EXT and name_lc not in _ALWAYS_SCAN and not is_dotenv:
                 continue
             full = Path(dirpath) / fn
             try:

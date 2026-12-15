@@ -224,3 +224,24 @@ def test_git_history_still_catches_a_committed_then_removed_aws_key(tmp_path):
 
     findings = scan_git_history(repo_dir)
     assert any("AWS Access Key ID" in f.title for f in findings)
+
+
+def test_dotenv_variants_are_scanned(tmp_path):
+    from argus.scanner.secrets import scan_secrets
+
+    key = "AKIA" + "IOSFODNN7EXAMPLQ"
+    for name in (".env.local", ".env.production", ".env.staging"):
+        (tmp_path / name).write_text(f"AWS_ACCESS_KEY_ID={key}\n", encoding="utf-8")
+    files = {f.file for f in scan_secrets(tmp_path)}
+    assert {".env.local", ".env.production", ".env.staging"} <= files
+
+
+def test_current_openai_key_formats_are_detected(tmp_path):
+    from argus.scanner.secrets import scan_secrets
+
+    body = "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF"  # synthetic, built at runtime
+    keys = [f"sk-{kind}-{body}T3BlbkFJ{body}" for kind in ("proj", "svcacct", "admin")]
+    (tmp_path / "config.py").write_text(
+        "\n".join(f'K{i} = "{k}"' for i, k in enumerate(keys)) + "\n", encoding="utf-8")
+    hits = [f for f in scan_secrets(tmp_path) if "OpenAI API Key" in f.title]
+    assert len({f.line for f in hits}) == 3
