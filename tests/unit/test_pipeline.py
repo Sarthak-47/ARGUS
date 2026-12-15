@@ -440,7 +440,7 @@ def test_run_fix_apply_pr_end_to_end(tmp_path, monkeypatch):
         name = "fake"
         model = "fake-model"
 
-    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings: _FakeProvider())
+    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings, **k: _FakeProvider())
     monkeypatch.setattr(
         "argus.llm.reasoning.generate_fixes",
         lambda provider, root, findings, on_progress=None: [
@@ -543,7 +543,7 @@ def test_run_llm_taint_flag_calls_taint_trace_and_extends_findings(tmp_path, mon
                        detector="llm-taint", file="auth.py", line=5)
 
     calls = []
-    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings: _FakeProvider())
+    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings, **k: _FakeProvider())
     monkeypatch.setattr("argus.llm.reasoning.enrich_findings", lambda *a, **k: ([], 0))
     monkeypatch.setattr(
         "argus.llm.reasoning.taint_trace",
@@ -566,7 +566,7 @@ def test_run_llm_taint_flag_off_does_not_call_taint_trace(tmp_path, monkeypatch)
     result.codebase_map = CodebaseMap(root=str(tmp_path), high_risk_files=["auth.py"])
 
     called = []
-    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings: _FakeProvider())
+    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings, **k: _FakeProvider())
     monkeypatch.setattr("argus.llm.reasoning.enrich_findings", lambda *a, **k: ([], 0))
     monkeypatch.setattr("argus.llm.reasoning.taint_trace", lambda *a, **k: called.append(1) or [])
 
@@ -631,7 +631,7 @@ def test_run_llm_streams_per_finding_progress(tmp_path, monkeypatch, capsys):
         return findings, 1
 
     monkeypatch.setenv("ARGUS_EVENT_STREAM", "1")
-    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings: _FakeProvider())
+    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings, **k: _FakeProvider())
     monkeypatch.setattr("argus.llm.reasoning.enrich_findings", _fake_enrich)
 
     _run_llm(object(), tmp_path, result, deep=False, taint=False)
@@ -639,7 +639,7 @@ def test_run_llm_streams_per_finding_progress(tmp_path, monkeypatch, capsys):
     texts = _event_texts(capsys.readouterr().out)
     assert "Reasoning over finding 1 of 2…" in texts
     assert "Reasoning over finding 2 of 2…" in texts
-    assert any("dismissed 1 finding(s) as false positive(s)" in t for t in texts)
+    assert any("judged 1 finding(s) false positive(s)" in t for t in texts)
 
 
 def test_run_llm_streams_deep_review_progress(tmp_path, monkeypatch, capsys):
@@ -658,7 +658,7 @@ def test_run_llm_streams_deep_review_progress(tmp_path, monkeypatch, capsys):
         return []
 
     monkeypatch.setenv("ARGUS_EVENT_STREAM", "1")
-    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings: _FakeProvider())
+    monkeypatch.setattr("argus.llm.provider.get_provider", lambda settings, **k: _FakeProvider())
     monkeypatch.setattr("argus.llm.reasoning.enrich_findings", lambda *a, **k: ([], 0))
     monkeypatch.setattr("argus.llm.reasoning.freeform_review", _fake_review)
 

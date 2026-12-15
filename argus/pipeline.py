@@ -53,7 +53,8 @@ def _stream_event(agent: str, text: str, sev: str) -> None:
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        dependencies, iac, image_cve, ingestion, rules_builtin, secrets, semgrep_runner, supplychain,
+        ai_directives, dependencies, iac, image_cve, ingestion, rules_builtin, secrets,
+        semgrep_runner, supplychain,
     )
 
     settings = load_settings()
@@ -134,6 +135,13 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         _stream_event("system", "Scanning git history for leaked secrets…", "ok")
         result.extend(secrets.scan_git_history(root))
 
+        # 6b) Hidden / AI-directed instructions -----------------------------------
+        # Runs before the LLM layer on purpose: these are exactly the comments
+        # that try to talk an AI reviewer out of a real finding.
+        out.step("Checking for hidden or AI-directed instructions…")
+        _stream_event("system", "Checking for hidden or AI-directed instructions…", "ok")
+        result.extend(ai_directives.scan_ai_directives(root))
+
         # 7) LLM reasoning -----------------------------------------------------
         if not no_llm:
             _stream_event(
@@ -160,7 +168,13 @@ def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool =
     from argus.llm.provider import get_provider
     from argus.llm.reasoning import enrich_findings, freeform_review, taint_trace
 
-    provider = get_provider(settings)
+    def on_switch(old, new, exc) -> None:
+        msg = f"{old.name} ({old.model}) keeps failing — switching to {new.name} ({new.model})."
+        out.warn(msg)
+        _stream_event("system", msg, "high")
+        result.errors.append(f"LLM fallback: {old.name} failed ({exc}); continued on {new.name}.")
+
+    provider = get_provider(settings, on_switch=on_switch)
     if provider is None:
         out.warn("No LLM provider available — keeping raw deterministic findings.")
         return
@@ -186,8 +200,8 @@ def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool =
             enriched, dropped = enrich_findings(provider, root, result.findings, on_progress=cb)
         result.findings = enriched
         if dropped:
-            out.info(f"LLM dismissed {dropped} finding(s) as false positives.")
-            _stream_event("system", f"LLM dismissed {dropped} finding(s) as false positive(s).", "ok")
+            out.info(f"LLM judged {dropped} finding(s) false positives — kept as INFO, marked 'dismissed by AI' for review.")
+            _stream_event("system", f"AI judged {dropped} finding(s) false positive(s) — kept as INFO for review.", "ok")
 
     if deep and result.codebase_map and result.codebase_map.high_risk_files:
         out.step("Deep review of high-risk files…")

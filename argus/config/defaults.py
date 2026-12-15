@@ -27,12 +27,22 @@ ALL_PROVIDERS = ("local",) + CLOUD_PROVIDERS
 # Provider priority chain used when preferred provider is unavailable.
 PROVIDER_CHAIN = ("local", "groq", "gemini", "claude", "openrouter")
 
-# Default cloud model per provider (sensible, cheap/fast defaults).
+# Default cloud model per provider. Providers retire models out from under us
+# (Groq dropped llama-3.1-70b-versatile, Anthropic retired claude-3-5-sonnet,
+# Google shut down gemini-2.0-flash), so each entry is checked against the
+# provider's own model page and can be overridden per user with
+# ``[cloud].<provider>_model`` in config. Verified 2026-12-15:
+#   groq       — console.groq.com/docs/models (gpt-oss-20b: JSON mode works;
+#                120b returned HTTP 400 with response_format in our own testing)
+#   gemini     — aistudio.google.com/docs/models (stable Flash)
+#   claude     — current Opus; cheaper: claude-sonnet-5-5 / claude-haiku-5-5
+#   openrouter — openrouter.ai/openai/gpt-oss-120b (17+ upstream providers,
+#                accepts response_format; the old llama default had one)
 DEFAULT_CLOUD_MODELS = {
     "groq": "openai/gpt-oss-20b",
-    "gemini": "gemini-2.0-flash",
-    "claude": "claude-3-5-sonnet-latest",
-    "openrouter": "meta-llama/llama-3.1-70b-instruct",
+    "gemini": "gemini-3.8-flash",
+    "claude": "claude-opus-5-5",
+    "openrouter": "openai/gpt-oss-120b",
 }
 
 # API base URLs (httpx-based provider, no heavy SDKs).

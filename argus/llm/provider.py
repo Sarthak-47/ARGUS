@@ -64,7 +64,9 @@ class OllamaProvider(BaseProvider):
                 {"role": "user", "content": user},
             ],
             "stream": False,
-            "options": {"temperature": 0.1},
+            # Ollama's default context is 4096 tokens, which silently cut off
+            # the 8,000-character file excerpts deep review and taint tracing send.
+            "options": {"temperature": 0.1, "num_ctx": 8192},
         }
         if json_mode:
             payload["format"] = "json"
@@ -132,7 +134,7 @@ class OpenAICompatProvider(BaseProvider):
 class ClaudeProvider(BaseProvider):
     name = "claude"
 
-    def __init__(self, api_key: str, model: str, timeout: float = 90.0):
+    def __init__(self, api_key: str, model: str, timeout: float = 180.0):
         super().__init__(model, timeout)
         self.api_key = api_key
         self.endpoint = PROVIDER_ENDPOINTS["claude"]
@@ -146,12 +148,19 @@ class ClaudeProvider(BaseProvider):
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
+        # Current Claude models (4.7+) reject non-default sampling parameters
+        # with HTTP 400, so no ``temperature`` is sent. Thinking is adaptive and
+        # counts toward ``max_tokens``, so the cap leaves room for it — 4096 used
+        # to truncate the JSON answer. ``fallbacks: "default"`` lets the API
+        # re-run a request its safety classifiers decline on a suitable model
+        # (a security reviewer reads a lot of exploit-shaped code).
+        headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
         payload = {
             "model": self.model,
-            "max_tokens": 4096,
+            "max_tokens": 16000,
             "system": system,
             "messages": [{"role": "user", "content": user}],
-            "temperature": 0.1,
+            "fallbacks": "default",
         }
         try:
             r = httpx.post(self.endpoint, json=payload, headers=headers, timeout=self.timeout)
@@ -159,6 +168,10 @@ class ClaudeProvider(BaseProvider):
             data = r.json()
         except httpx.HTTPError as exc:
             raise LLMError(f"Claude request failed: {exc}") from exc
+        if data.get("stop_reason") == "refusal":
+            # Surface as a failure so the provider chain can move on, instead
+            # of parsing an empty answer as "no opinion".
+            raise LLMError("Claude declined the request (stop_reason=refusal)")
         parts = data.get("content", [])
         text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
         return LLMResult(text, self.name, self.model)
@@ -176,7 +189,9 @@ class GeminiProvider(BaseProvider):
 
     def complete(self, system: str, user: str, *, json_mode: bool = False) -> LLMResult:
         base = PROVIDER_ENDPOINTS["gemini"]
-        url = f"{base}/{self.model}:generateContent?key={self.api_key}"
+        # Key in a header, not the query string — URLs end up in proxy and
+        # error logs (httpx includes the URL in its exception text).
+        url = f"{base}/{self.model}:generateContent"
         payload = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -185,7 +200,7 @@ class GeminiProvider(BaseProvider):
         if json_mode:
             payload["generationConfig"]["responseMimeType"] = "application/json"
         try:
-            r = httpx.post(url, json=payload, timeout=self.timeout)
+            r = httpx.post(url, json=payload, headers={"x-goog-api-key": self.api_key}, timeout=self.timeout)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPError as exc:
@@ -217,15 +232,105 @@ def build_provider(name: str, settings: Settings) -> BaseProvider | None:
     return None
 
 
-def get_provider(settings: Settings) -> BaseProvider | None:
-    """Resolve and return the active provider, or None for raw-scan-only mode."""
-    name = settings.resolve_provider()
-    if not name:
+class FallbackProvider(BaseProvider):
+    """Try an ordered list of providers, moving on when one fails.
+
+    Cloud models get rotated out (Groq decommissioned its default; Anthropic
+    retired Claude 3.5 Sonnet) and free tiers rate-limit, and before this a
+    single failing provider meant every finding silently skipped AI review.
+    Now a failed call is retried on the next provider in the chain, and a
+    provider that fails :attr:`DEMOTE_AFTER` calls in a row is dropped for the
+    rest of the run so later calls don't each pay for a doomed request first.
+
+    ``name``/``model`` always report the provider currently in use, so reports
+    and the live feed show who actually answered.
+    """
+
+    DEMOTE_AFTER = 2
+
+    def __init__(self, providers: list[BaseProvider], on_switch=None):
+        if not providers:
+            raise ValueError("FallbackProvider needs at least one provider")
+        self.providers = list(providers)
+        self._active = 0
+        self._fails = [0] * len(self.providers)
+        self._on_switch = on_switch
+        self.timeout = self.providers[0].timeout
+
+    @property
+    def current(self) -> BaseProvider:
+        return self.providers[self._active]
+
+    @property
+    def name(self) -> str:  # type: ignore[override]
+        return self.current.name
+
+    @property
+    def model(self) -> str:  # type: ignore[override]
+        return self.current.model
+
+    def available(self) -> bool:
+        return self.current.available()
+
+    def complete(self, system: str, user: str, *, json_mode: bool = False) -> LLMResult:
+        last: LLMError | None = None
+        for idx in range(self._active, len(self.providers)):
+            prov = self.providers[idx]
+            try:
+                res = prov.complete(system, user, json_mode=json_mode)
+            except LLMError as exc:
+                last = exc
+                self._fails[idx] += 1
+                if idx == self._active and self._fails[idx] >= self.DEMOTE_AFTER and idx + 1 < len(self.providers):
+                    self._active = idx + 1
+                    if self._on_switch:
+                        nxt = self.providers[self._active]
+                        self._on_switch(prov, nxt, exc)
+                continue
+            self._fails[idx] = 0
+            return res
+        raise last or LLMError("no provider could answer")
+
+
+def _build_candidates(settings: Settings) -> list[BaseProvider]:
+    """Usable providers in fallback order, honouring the privacy boundary.
+
+    Argus's local mode exists so source code never leaves the machine — so if
+    the user's primary provider is local, the chain stops there: a failing
+    Ollama must never quietly spill code to a cloud API. A cloud primary may
+    fall back to the user's other configured cloud keys and then to local.
+    """
+    names = settings.provider_order()
+    if not names:
+        return []
+    if names[0] == "local":
+        names = ["local"]
+    else:
+        # Other cloud keys first (comparable speed), local last — a local
+        # model can be an order of magnitude slower on a large scan.
+        names = [n for n in names if n != "local"] + (["local"] if "local" in names else [])
+    out: list[BaseProvider] = []
+    for name in names:
+        prov = build_provider(name, settings)
+        if prov is None:
+            continue
+        # Only include Ollama if it's actually running — otherwise every
+        # fallback attempt would wait on a dead socket.
+        if prov.name == "local" and not prov.available():
+            continue
+        out.append(prov)
+    return out
+
+
+def get_provider(settings: Settings, on_switch=None) -> BaseProvider | None:
+    """Resolve the active provider (with runtime fallback), or None for raw-scan-only mode.
+
+    ``on_switch(old, new, error)`` is called when the chain gives up on a
+    provider mid-run, so callers can tell the user who is answering now.
+    """
+    candidates = _build_candidates(settings)
+    if not candidates:
         return None
-    provider = build_provider(name, settings)
-    if provider is None:
-        return None
-    # For local, verify Ollama is actually reachable; otherwise fall back to None.
-    if provider.name == "local" and not provider.available():
-        return None
-    return provider
+    if len(candidates) == 1:
+        return candidates[0]
+    return FallbackProvider(candidates, on_switch=on_switch)

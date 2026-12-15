@@ -99,6 +99,23 @@ class Settings:
         return bool(self.cloud_key(provider))
 
     # ----- provider resolution -----
+    def provider_order(self) -> list[str]:
+        """Every usable provider, preferred first, then the built-in chain order.
+
+        ``local`` counts when a model is configured; a cloud provider counts
+        when its key is set. This is the candidate list for runtime fallback.
+        """
+        order = [self.preferred_provider] + [p for p in PROVIDER_CHAIN if p != self.preferred_provider]
+        usable: list[str] = []
+        for p in order:
+            if p in usable:
+                continue
+            if p == "local" and self.local_model:
+                usable.append(p)
+            elif p in ("groq", "gemini", "claude", "openrouter") and self.has_key(p):
+                usable.append(p)
+        return usable
+
     def resolve_provider(self) -> str | None:
         """Return the first usable provider following the priority chain.
 
@@ -106,17 +123,8 @@ class Settings:
         reachability is checked later by the provider itself). Cloud providers are
         usable when a key is present. Returns ``None`` for raw-scan-only mode.
         """
-        order = [self.preferred_provider] + [p for p in PROVIDER_CHAIN if p != self.preferred_provider]
-        seen: set[str] = set()
-        for p in order:
-            if p in seen:
-                continue
-            seen.add(p)
-            if p == "local" and self.local_model:
-                return "local"
-            if p in ("groq", "gemini", "claude", "openrouter") and self.has_key(p):
-                return p
-        return None
+        usable = self.provider_order()
+        return usable[0] if usable else None
 
     # ----- mutation -----
     def set(self, section: str, key: str, value: Any) -> None:
