@@ -10,7 +10,6 @@
 import { bandColor, bandLabel } from "../theme";
 import { useStore } from "../store";
 import { Constellation } from "../components/Constellation";
-import { AGENTS } from "../data";
 
 function timeAgo(ts: number | null): string {
   if (!ts) return "—";
@@ -35,14 +34,13 @@ export function Dashboard() {
   const findings = s.report?.findings ?? [];
   const latest = realHistory ? realHistory[realHistory.length - 1] : null;
 
+  // Every figure here is a count from the last report. (It used to set the
+  // finding count against the 19-agent roster as "N of 19" and call the
+  // difference "ground unwatched" — two unrelated numbers.)
+  const swept = !!s.report;
   const open = findings.length;
-  // Measured against the real 19-agent roster, not the 51-class vulnerability
-  // catalogue the eye field itself binds to — those are two different real
-  // counts and showing 51 here read as inconsistent with "19 agents"
-  // elsewhere in the app. Findings can in principle exceed the roster size;
-  // floor lulled at 0 rather than show a negative.
-  const lulled = Math.max(0, AGENTS.length - open);
   const grave = findings.filter((f) => f.severity === "CRITICAL").length;
+  const high = findings.filter((f) => f.severity === "HIGH").length;
   const assetsGuarded = realHistory ? realHistory.length : 0;
 
   // The register: real completed sweeps, newest first, worded in the ledger's
@@ -89,17 +87,21 @@ export function Dashboard() {
         <div className="col-head">Posture of the estate</div>
 
         <div className="posture">
-          <span className="posture-num">{open}</span>
-          <span className="posture-of">of<br />{AGENTS.length}</span>
+          <span className="posture-num">{swept ? open : "—"}</span>
+          <span className="posture-of">on<br />record</span>
         </div>
         <p className="aside" style={{ marginTop: -8, marginBottom: 26 }}>
-          {open === 0 ? "Every eye open, nothing found. The ground is quiet." : `${open} eye${open === 1 ? "" : "s"} open. ${lulled} lulled asleep.`}
+          {!swept
+            ? "No sweep recorded yet. Set the watch to begin."
+            : open === 0
+              ? "The last sweep recorded nothing."
+              : `${open} observation${open === 1 ? "" : "s"} from the last sweep${grave ? `, ${grave} grave` : ""}.`}
         </p>
 
-        <div className="leader"><span className="k">Assets guarded</span><span className="dots" /><span className="v">{assetsGuarded || "—"}</span></div>
-        <div className="leader"><span className="k">Observations open</span><span className="dots" /><span className="v gold">{open}</span></div>
-        <div className="leader"><span className="k">Grave, unanswered</span><span className="dots" /><span className={`v${grave ? " grave" : ""}`}>{grave}</span></div>
-        <div className="leader"><span className="k">Ground unwatched</span><span className="dots" /><span className="v">{lulled}</span></div>
+        <div className="leader"><span className="k">Sweeps recorded</span><span className="dots" /><span className="v">{assetsGuarded || "—"}</span></div>
+        <div className="leader"><span className="k">Observations open</span><span className="dots" /><span className="v gold">{swept ? open : "—"}</span></div>
+        <div className="leader"><span className="k">Grave, unanswered</span><span className="dots" /><span className={`v${grave ? " grave" : ""}`}>{swept ? grave : "—"}</span></div>
+        <div className="leader"><span className="k">High, unanswered</span><span className="dots" /><span className="v">{swept ? high : "—"}</span></div>
 
         {latest && (
           <p className="aside" style={{ marginTop: 26 }}>
