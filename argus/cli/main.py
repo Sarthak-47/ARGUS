@@ -86,7 +86,7 @@ def scan(
     taint: bool = typer.Option(
         False, "--taint", help="LLM taint-tracing: report only complete source-to-sink flows in high-risk files."
     ),
-    depth: Optional[str] = typer.Option(None, "--depth", help="quick | standard | deep"),
+    depth: Optional[str] = typer.Option(None, "--depth", help="quick (no AI) | standard (AI triage) | deep (+ AI review and taint)."),
     no_llm: bool = typer.Option(False, "--no-llm", help="Deterministic scan only, skip the LLM layer."),
     fmt: Optional[str] = typer.Option(None, "--format", help="Also export a report: html|json|pdf|markdown|sarif|sbom|vex|jira."),
     fail_on: Optional[str] = typer.Option(
@@ -246,6 +246,9 @@ def audit(
     request_log: Optional[str] = typer.Option(
         None, "--request-log", help="Write a JSON log of every request sent during Phase 2 to this path."
     ),
+    depth: Optional[str] = typer.Option(
+        None, "--depth", help="Phase 1 depth: quick (no AI) | standard (AI triage) | deep (+ AI review and taint)."
+    ),
 ) -> None:
     """Full pipeline — Phase 1 static analysis then Phase 2 attack."""
     from argus.pipeline import run_audit
@@ -253,7 +256,7 @@ def audit(
     run_audit(target, fix=fix, agents=agents, auth=auth, auth_b=auth_b,
               api_spec=api_spec, max_requests=max_requests, rate_limit=rate_limit,
               request_log_path=request_log,
-              assume_authorized=yes_i_am_authorized)
+              assume_authorized=yes_i_am_authorized, depth=depth)
 
 
 # --------------------------------------------------------------------------- #

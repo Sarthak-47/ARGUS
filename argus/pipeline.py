@@ -50,12 +50,42 @@ def _stream_event(agent: str, text: str, sev: str) -> None:
         pass
 
 
+DEPTHS = ("quick", "standard", "deep")
+
+
+def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> tuple[bool, bool, bool]:
+    """Turn a ``--depth`` preset into the real scan switches it stands for.
+
+    ``quick`` is the deterministic scan only (no AI layer), ``standard`` is the
+    default (AI triage of findings), ``deep`` adds the free-form AI review and
+    taint tracing of high-risk files. Explicit flags are only ever added to,
+    never removed: ``--depth quick --deep`` still runs the deep review.
+    Returns ``(deep, no_llm, taint)``.
+    """
+    if depth is None:
+        return deep, no_llm, taint
+    d = depth.strip().lower()
+    if d not in DEPTHS:
+        raise ValueError(f"Unknown depth {depth!r} — use quick, standard or deep.")
+    if d == "quick":
+        no_llm = no_llm or not (deep or taint)
+    elif d == "deep":
+        deep, taint = True, True
+    return deep, no_llm, taint
+
+
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
         ai_directives, dependencies, iac, image_cve, ingestion, rules_builtin, secrets,
         semgrep_runner, supplychain,
     )
+
+    try:
+        deep, no_llm, taint = apply_depth(depth, deep=deep, no_llm=no_llm, taint=taint)
+    except ValueError as exc:
+        out.error(str(exc))
+        raise typer.Exit(code=1)
 
     settings = load_settings()
     result = ScanResult(target=target, phase="scan")
@@ -859,14 +889,14 @@ def run_audit(target: str, fix: bool = False, agents: str | None = None,
               auth: str | None = None, auth_b: str | None = None,
               api_spec: str | None = None, max_requests: int | None = None,
               rate_limit: float | None = None, request_log_path: str | None = None,
-              assume_authorized: bool = False) -> None:
+              assume_authorized: bool = False, depth: str | None = None) -> None:
     from argus.sandbox.docker_manager import docker_available
 
     out.banner()
     out.rule("FULL AUDIT")
     # gate=False: a full audit is interactive exploration (Phase 1 + Phase 2),
     # not a CI gate — don't let an auto-discovered policy abort it after Phase 1.
-    run_scan(target, gate=False)
+    run_scan(target, depth=depth, gate=False)
     out.console.print()
 
     # A URL-shaped target is already a running app — Phase 2 can attack it
