@@ -44,6 +44,38 @@
   <div class="wrap">
 <!-- releases:start -->
     <div class="rel-entry">
+      <h3>1.2.36</h3>
+      <span class="date">2026-12-16</span>
+      <h4>Security</h4>
+      <ul>
+        <li><b>Striking a website now always requires your authorization.</b> The desktop app passed <code>--yes-i-am-authorized</code> on every strike, behind the same button as a read-only scan, and the MCP <code>argus_attack</code> tool skipped the check entirely. - The app now asks each time, in a dialog that names the host. The Rust shell refuses any strike whose target doesn't match the host you confirmed, and the button reads "Strike ‹host›". - The MCP tool only attacks hosts you listed yourself under <code>[attack].authorized_hosts</code> in <code>~/.argus/config.toml</code> (loopback is always allowed). An AI assistant's request alone can't authorize an attack, because a prompt injection could supply it. - Every authorized strike is logged to <code>~/.argus/authorizations.jsonl</code>.</li>
+        <li><b>The GitHub Action no longer pastes its inputs into bash.</b> A crafted input (for example a branch name passed as <code>diff-base</code>) could run shell commands. Inputs now arrive as environment variables.</li>
+      </ul>
+      <h4>Fixed</h4>
+      <ul>
+        <li><b>Five attack agents never ran from the desktop app.</b> BusinessLogic, PromptInjection and MCPSecurity were silently dropped because the app sent display names the engine didn't recognise. CSRFHunter and DomXSSHunter weren't in the app's roster at all. All 21 now run, and an unknown agent name is reported in the live feed instead of being ignored.</li>
+        <li><b>Website findings are only "confirmed" when proven.</b> Every attack-phase finding was labelled confirmed, whatever the agent's confidence, which inflated risk scores and built exploit chains from unproven links. Only a finding the agent saw succeed (high confidence) is confirmed now.</li>
+        <li><b><code>--depth</code> does something.</b> It was accepted and ignored, and the app's depth picker was never sent. <code>quick</code> runs without AI, <code>standard</code> adds AI triage, and <code>deep</code> adds the AI review and taint tracing. <code>argus audit</code> now accepts it too.</li>
+        <li><b>The dependency audit could report Argus's own dependencies as yours.</b> For a repo with <code>pyproject.toml</code> but no <code>requirements.txt</code>, pip-audit audited the environment Argus runs in. It now audits the project. <code>Pipfile</code>, <code>Gemfile</code>, <code>Gemfile.lock</code> and <code>Cargo.toml</code> are recognised; a case mismatch hid them.</li>
+        <li><b>Secrets scanning covers <code>.env.local</code>, <code>.env.production</code>, <code>.vscode/</code> and current OpenAI keys</b> (<code>sk-proj-</code>, <code>sk-svcacct-</code>, <code>sk-admin-</code>).</li>
+        <li><b>A failed strike no longer throws away the code-scan results.</b> The app keeps them, marked as a partial record with the reason, but only if they're from this run.</li>
+        <li><b>The Register survives a restart.</b> The desktop app now reloads the last report. Opening a finding from the Dashboard also selects the right one.</li>
+        <li><b>No invented text in the app.</b> - A confirmed finding with no captured response showed "Exploit confirmed by Argus." as if it were proof; it now shows only what was captured. - The Dashboard's "N of 19", "ground unwatched" and pre-scan "nothing found" are replaced by real counts and an honest empty state. - "KEY IN KEEPER VAULT" now says where the key actually is.</li>
+        <li><b>The app's fonts load.</b> They came from Google Fonts, which the app's own security policy blocks, so installed builds fell back to Georgia and Consolas. They're now bundled with the app.</li>
+        <li><b>Cloud rate limits are waited out.</b> A 429 (common on Groq's free tier) failed the AI call; Argus now honours <code>retry-after</code> for a few attempts, with each wait capped at 30 seconds.</li>
+        <li><b>PR review comments land.</b> They were anchored to GitHub's synthetic merge commit instead of the PR's head commit.</li>
+        <li><b>VEX is no longer overconfident.</b> Imported vulnerable packages were marked "exploitable", which import-level analysis can't show; they're now <code>in_triage</code>.</li>
+        <li><b>The documented CI recipe uploads results even when the build fails</b> (<code>if: always()</code>, <code>security-events: write</code>, <code>codeql-action</code> v4).</li>
+      </ul>
+      <h4>Docs</h4>
+      <ul>
+        <li>The comparison table claimed no other tool combines static analysis, active attack and AI. Open-source AI pentesters such as Strix and Shannon also do, so the table is rebuilt on verified facts and says where Argus differs.</li>
+        <li>The privacy FAQ now states exactly what a cloud model receives.</li>
+        <li>The agent count is 21 everywhere.</li>
+      </ul>
+    </div>
+
+    <div class="rel-entry">
       <h3>1.2.35</h3>
       <span class="date">2026-12-15</span>
       <h4>Security</h4>
@@ -245,15 +277,6 @@
         <li>Desktop app window going fully "Not Responding" mid-scan under heavy local-LLM/CPU load — every command that shells out to the CLI now runs strictly off the window's own thread, and the CLI child runs at a lower OS priority so it can't starve the GUI.</li>
         <li>Glitchy double-tooltip on the vulnerability-check "eyes" (a native browser tooltip and the custom hover panel firing at once).</li>
         <li>Risk-score number/"100" baseline misalignment on the Reports screen, and inconsistent digit spacing in Dashboard's recent-scans risk column.</li>
-      </ul>
-    </div>
-
-    <div class="rel-entry">
-      <h3>1.2.16</h3>
-      <span class="date">2026-07-16</span>
-      <h4>Fixed</h4>
-      <ul>
-        <li>A systematic full-codebase audit (GUI, backend pipeline, attack agents) found and fixed: the provider-display bug from 1.2.15 recurring in New Scan and the sidebar badge; <code>argus attack</code> never applying suppressions (an ignored finding kept resurfacing); three more attack agents (PromptInjectionAgent, RaceCondition, IDORHunter) missing the fallback-baseline false-positive guard shipped for BusinessLogicAgent in 1.2.14; synthesized attack-chain findings always reporting flat "high" confidence regardless of a weak constituent finding; two unguarded concurrent-write races in local state files; and three config options that were silently no-ops. Full detail in the commit message.</li>
       </ul>
     </div>
 <!-- releases:end -->

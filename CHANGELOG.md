@@ -5,6 +5,77 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.2.36] — 2026-12-16
+
+### Security
+- **Striking a website now always requires your authorization.** The desktop
+  app passed `--yes-i-am-authorized` on every strike, behind the same button
+  as a read-only scan, and the MCP `argus_attack` tool skipped the check
+  entirely.
+  - The app now asks each time, in a dialog that names the host. The Rust shell
+    refuses any strike whose target doesn't match the host you confirmed, and
+    the button reads "Strike ‹host›".
+  - The MCP tool only attacks hosts you listed yourself under
+    `[attack].authorized_hosts` in `~/.argus/config.toml` (loopback is always
+    allowed). An AI assistant's request alone can't authorize an attack,
+    because a prompt injection could supply it.
+  - Every authorized strike is logged to `~/.argus/authorizations.jsonl`.
+- **The GitHub Action no longer pastes its inputs into bash.** A crafted input
+  (for example a branch name passed as `diff-base`) could run shell commands.
+  Inputs now arrive as environment variables.
+
+### Fixed
+- **Five attack agents never ran from the desktop app.** BusinessLogic,
+  PromptInjection and MCPSecurity were silently dropped because the app sent
+  display names the engine didn't recognise. CSRFHunter and DomXSSHunter
+  weren't in the app's roster at all. All 21 now run, and an unknown agent
+  name is reported in the live feed instead of being ignored.
+- **Website findings are only "confirmed" when proven.** Every attack-phase
+  finding was labelled confirmed, whatever the agent's confidence, which
+  inflated risk scores and built exploit chains from unproven links. Only a
+  finding the agent saw succeed (high confidence) is confirmed now.
+- **`--depth` does something.** It was accepted and ignored, and the app's
+  depth picker was never sent. `quick` runs without AI, `standard` adds AI
+  triage, and `deep` adds the AI review and taint tracing. `argus audit` now
+  accepts it too.
+- **The dependency audit could report Argus's own dependencies as yours.** For
+  a repo with `pyproject.toml` but no `requirements.txt`, pip-audit audited the
+  environment Argus runs in. It now audits the project. `Pipfile`, `Gemfile`,
+  `Gemfile.lock` and `Cargo.toml` are recognised; a case mismatch hid them.
+- **Secrets scanning covers `.env.local`, `.env.production`, `.vscode/` and
+  current OpenAI keys** (`sk-proj-`, `sk-svcacct-`, `sk-admin-`).
+- **A failed strike no longer throws away the code-scan results.** The app
+  keeps them, marked as a partial record with the reason, but only if they're
+  from this run.
+- **The Register survives a restart.** The desktop app now reloads the last
+  report. Opening a finding from the Dashboard also selects the right one.
+- **No invented text in the app.**
+  - A confirmed finding with no captured response showed "Exploit confirmed by
+    Argus." as if it were proof; it now shows only what was captured.
+  - The Dashboard's "N of 19", "ground unwatched" and pre-scan "nothing
+    found" are replaced by real counts and an honest empty state.
+  - "KEY IN KEEPER VAULT" now says where the key actually is.
+- **The app's fonts load.** They came from Google Fonts, which the app's own
+  security policy blocks, so installed builds fell back to Georgia and
+  Consolas. They're now bundled with the app.
+- **Cloud rate limits are waited out.** A 429 (common on Groq's free tier)
+  failed the AI call; Argus now honours `retry-after` for a few attempts, with
+  each wait capped at 30 seconds.
+- **PR review comments land.** They were anchored to GitHub's synthetic merge
+  commit instead of the PR's head commit.
+- **VEX is no longer overconfident.** Imported vulnerable packages were marked
+  "exploitable", which import-level analysis can't show; they're now
+  `in_triage`.
+- **The documented CI recipe uploads results even when the build fails**
+  (`if: always()`, `security-events: write`, `codeql-action` v4).
+
+### Docs
+- The comparison table claimed no other tool combines static analysis, active
+  attack and AI. Open-source AI pentesters such as Strix and Shannon also do,
+  so the table is rebuilt on verified facts and says where Argus differs.
+- The privacy FAQ now states exactly what a cloud model receives.
+- The agent count is 21 everywhere.
+
 ## [1.2.35] — 2026-12-15
 
 ### Security

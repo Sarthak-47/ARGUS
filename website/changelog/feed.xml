@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.2.36</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.36</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.36</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Striking a website now always requires your authorization. The desktop app passed --yes-i-am-authorized on every strike, behind the same button as a read-only scan, and the MCP argus_attack tool skipped the check entirely. - The app now asks each time, in a dialog that names the host. The Rust shell refuses any strike whose target doesn't match the host you confirmed, and the button reads "Strike ‹host›". - The MCP tool only attacks hosts you listed yourself under [attack].authorized_hosts in ~/.argus/config.toml (loopback is always allowed). An AI assistant's request alone can't authorize an attack, because a prompt injection could supply it. - Every authorized strike is logged to ~/.argus/authorizations.jsonl.</description>
+    </item>
+    <item>
       <title>1.2.35</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.35</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.35</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.17</guid>
       <pubDate>Thu, 16 Jul 2026 00:00:00 GMT</pubDate>
       <description>Desktop app window going fully "Not Responding" mid-scan under heavy local-LLM/CPU load — every command that shells out to the CLI now runs strictly off the window's own thread, and the CLI child runs at a lower OS priority so it can't starve the GUI.</description>
-    </item>
-    <item>
-      <title>1.2.16</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.16</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.16</guid>
-      <pubDate>Thu, 16 Jul 2026 00:00:00 GMT</pubDate>
-      <description>A systematic full-codebase audit (GUI, backend pipeline, attack agents) found and fixed: the provider-display bug from 1.2.15 recurring in New Scan and the sidebar badge; argus attack never applying suppressions (an ignored finding kept resurfacing); three more attack agents (PromptInjectionAgent, RaceCondition, IDORHunter) missing the fallback-baseline false-positive guard shipped for BusinessLogicAgent in 1.2.14; synthesized attack-chain findings always reporting flat "high" confidence regardless of a weak constituent finding; two unguarded concurrent-write races in local state files; and three config options that were silently no-ops. Full detail in the commit message.</description>
     </item>
 <!-- items:end -->
   </channel>
