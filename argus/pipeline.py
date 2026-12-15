@@ -182,7 +182,8 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
             )
             _run_llm(settings, root, result, deep, taint)
         else:
-            out.info("LLM layer skipped (--no-llm).")
+            out.info("LLM layer skipped (quick depth)." if (depth or "").strip().lower() == "quick"
+                     else "LLM layer skipped (--no-llm).")
 
     finally:
         if ingested and ingested.cleanup:
