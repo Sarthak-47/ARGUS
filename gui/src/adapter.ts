@@ -42,6 +42,7 @@ export interface EngineReport {
   counts: Record<string, number>;
   findings: EngineFinding[];
   llm_provider?: string | null;
+  errors?: string[];
 }
 
 export interface LoadedReport {
@@ -52,6 +53,9 @@ export interface LoadedReport {
   counts: Record<string, number>;
   findings: Finding[];
   provider?: string | null;
+  /** Steps that failed or were skipped during the run (a scanner tool
+   *  missing, the strike phase failing). A report with errors is partial. */
+  errors: string[];
 }
 
 // Map a detector id to a human agent/source label.
@@ -161,7 +165,9 @@ export function mapReport(json: EngineReport): LoadedReport {
     // Prefer a real captured proof-of-concept (Step 2) over generic evidence —
     // it's a reproducible request/response, not just a matched snippet.
     request: f.poc?.request || f.evidence || "",
-    response: f.poc?.response || (f.confirmed ? "Exploit confirmed by Argus." : ""),
+    // Only a response the engine actually captured. No stand-in text: an
+    // empty pane is honest, an invented "confirmed" line is not.
+    response: f.poc?.response || "",
     repro: f.poc?.curl || f.exploit || "",
     fix: f.fix || "",
     file: f.file,
@@ -194,5 +200,6 @@ export function mapReport(json: EngineReport): LoadedReport {
     counts: json.counts || {},
     findings,
     provider: json.llm_provider,
+    errors: (json.errors || []).filter((e) => typeof e === "string" && e.trim()),
   };
 }

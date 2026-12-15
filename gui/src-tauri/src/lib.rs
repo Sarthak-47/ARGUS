@@ -364,6 +364,10 @@ fn run_audit_blocking(
     }
   }
   let depth = valid_depth(depth);
+  let run_started = std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .map(|d| d.as_secs_f64())
+    .unwrap_or(0.0);
   let out_dir = std::env::temp_dir().join("argus-gui-report");
   std::fs::create_dir_all(&out_dir).map_err(|e| format!("failed to create output dir: {e}"))?;
   let out_dir_str = out_dir.to_string_lossy().to_string();
@@ -443,19 +447,53 @@ fn run_audit_blocking(
       let tail: Vec<String> = stdout_tail.into_iter().collect();
       err = tail.join("\n");
     }
-    return Err(if err.trim().is_empty() { "the scan failed".into() } else { err });
+    let err = if err.trim().is_empty() { "the scan failed".to_string() } else { err };
+    // A full audit saves its code-reading results before the strike begins.
+    // If the strike then fails, keep those results instead of discarding
+    // them, marked as partial. Only a report from *this* run counts:
+    // `argus report` exports whatever was saved last.
+    if mode == "audit" {
+      if let Ok(json) = export_report_json(&out_dir, &out_dir_str) {
+        if let Some(partial) = partial_report(&json, &target, run_started, &err) {
+          return Ok(partial);
+        }
+      }
+    }
+    return Err(err);
   }
 
+  export_report_json(&out_dir, &out_dir_str)
+}
+
+fn export_report_json(out_dir: &std::path::Path, out_dir_str: &str) -> Result<String, String> {
   let report_output = argus_command()?
-    .args(["report", "--format", "json", "--output", &out_dir_str])
+    .args(["report", "--format", "json", "--output", out_dir_str])
     .output()
     .map_err(|e| format!("failed to export report: {e}"))?;
   if !report_output.status.success() {
     return Err(String::from_utf8_lossy(&report_output.stderr).into_owned());
   }
-
   std::fs::read_to_string(out_dir.join("report.json"))
     .map_err(|e| format!("failed to read report.json: {e}"))
+}
+
+/// The saved report, marked partial, if it belongs to this run: same target
+/// and started no earlier than this run did. Otherwise None — a stale report
+/// from an earlier scan must never be shown as this run's result.
+fn partial_report(json: &str, target: &str, run_started: f64, err: &str) -> Option<String> {
+  let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
+  let same_target = v.get("target").and_then(|t| t.as_str()) == Some(target);
+  let started = v.get("started_at").and_then(|t| t.as_f64()).unwrap_or(0.0);
+  if !same_target || started + 1.0 < run_started {
+    return None;
+  }
+  let reason = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("unknown error").trim();
+  let note = format!("The strike phase failed, so only the code-reading results are shown: {reason}");
+  match v.get_mut("errors").and_then(|e| e.as_array_mut()) {
+    Some(arr) => arr.insert(0, serde_json::Value::String(note)),
+    None => { v["errors"] = serde_json::json!([note]); }
+  }
+  serde_json::to_string(&v).ok()
 }
 
 /// Kills the in-progress `argus audit` child started by `run_audit`, if any —
@@ -775,7 +813,25 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-  use super::{filter_history_json, resolve_cutoff, strike_confirmed, valid_depth};
+  use super::{filter_history_json, partial_report, resolve_cutoff, strike_confirmed, valid_depth};
+
+  #[test]
+  fn failed_strike_keeps_this_runs_code_results_marked_partial() {
+    let json = r#"{"target":"/repo","started_at":1000.0,"errors":[],"findings":[]}"#;
+    let out = partial_report(json, "/repo", 999.5, "Traceback\nDocker is not running\n").unwrap();
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let first = v["errors"][0].as_str().unwrap();
+    assert!(first.contains("strike phase failed") && first.contains("Docker is not running"));
+  }
+
+  #[test]
+  fn failed_strike_never_shows_a_stale_or_foreign_report() {
+    let old = r#"{"target":"/repo","started_at":500.0,"errors":[]}"#;
+    assert!(partial_report(old, "/repo", 1000.0, "boom").is_none());
+    let other = r#"{"target":"/other","started_at":1000.0,"errors":[]}"#;
+    assert!(partial_report(other, "/repo", 1000.0, "boom").is_none());
+    assert!(partial_report("not json", "/repo", 1000.0, "boom").is_none());
+  }
 
   #[test]
   fn strike_needs_a_confirmation_naming_the_target() {

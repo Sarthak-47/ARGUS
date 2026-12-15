@@ -107,6 +107,16 @@ export function Reports() {
         </div>
       </div>
 
+      {live.errors.length > 0 && (
+        <div role="status" title={live.errors.join("\n")} style={{
+          flex: "0 0 auto", padding: "8px 40px", borderBottom: "1px solid var(--rule)",
+          fontFamily: "var(--mono)", fontSize: 11, letterSpacing: "0.04em", color: "var(--grave-lit)",
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        }}>
+          PARTIAL RECORD · {live.errors.length} STEP{live.errors.length === 1 ? "" : "S"} DID NOT COMPLETE — {live.errors[0]}
+        </div>
+      )}
+
       <div style={{ flex: "0 0 auto" }}>
         <WoundBand findings={filtered} selectedId={sel?.id ?? null} />
         <div style={{
