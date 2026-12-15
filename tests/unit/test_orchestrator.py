@@ -51,3 +51,29 @@ async def test_no_request_log_file_written_when_path_not_given(tmp_path):
         "http://127.0.0.1:1", use_callback=False, concurrency=2,
     )
     assert not log_path.exists()
+
+
+def test_agents_resolve_by_display_name_or_key():
+    # The desktop app sends display names; five never matched the registry keys.
+    from argus.llm.orchestrator import AGENT_REGISTRY, _select_order, resolve_agent_name
+
+    for key, cls in AGENT_REGISTRY.items():
+        assert resolve_agent_name(key) == key
+        assert resolve_agent_name(cls.name) == key
+        assert resolve_agent_name(cls.name.lower()) == key
+    assert resolve_agent_name("nosuchagent") is None
+    order = _select_order(["BusinessLogicAgent", "promptinjectionagent", "CSRFHunter",
+                           "DomXSSHunter", "MCPSecurityAgent", "businesslogic"], [])
+    assert order == ["businesslogic", "promptinjection", "csrfhunter", "domxss", "mcpsecurity"]
+
+
+def test_desktop_roster_lists_every_engine_agent():
+    import re
+    from pathlib import Path
+
+    from argus.llm.orchestrator import AGENT_REGISTRY
+
+    src = (Path(__file__).resolve().parents[2] / "gui" / "src" / "data.ts").read_text(encoding="utf-8")
+    roster = src[src.index("export const AGENTS"):src.index("] as const")]
+    names = set(re.findall(r'"([A-Za-z]+)"', roster))
+    assert names == {cls.name for cls in AGENT_REGISTRY.values()}

@@ -18,7 +18,7 @@ export const AGENTS = [
   "ReconBot", "Injector", "SSTIProber", "IDORHunter", "XSSHunter", "AuthBreaker",
   "SSRFProber", "CrawlerBot", "Fuzzer", "HeaderPoker", "FileAttacker", "RaceCondition",
   "GraphQLAgent", "WebSocketAgent", "DataExposure", "BusinessLogicAgent",
-  "PromptInjectionAgent", "MCPSecurityAgent", "AuthzTester",
+  "PromptInjectionAgent", "MCPSecurityAgent", "AuthzTester", "CSRFHunter", "DomXSSHunter",
 ] as const;
 
 export type AgentName = (typeof AGENTS)[number];
@@ -43,6 +43,8 @@ export const DESC: Record<string, string> = {
   MCPSecurityAgent: "exposed MCP servers",
   PromptInjectionAgent: "AI prompt injection",
   BusinessLogicAgent: "logic abuse (LLM-driven)",
+  CSRFHunter: "cross-site request forgery",
+  DomXSSHunter: "DOM XSS in a real browser",
 };
 
 export interface AgentState {

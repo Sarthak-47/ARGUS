@@ -35,7 +35,7 @@ export function Dashboard() {
   const latest = realHistory ? realHistory[realHistory.length - 1] : null;
 
   // Every figure here is a count from the last report. (It used to set the
-  // finding count against the 19-agent roster as "N of 19" and call the
+  // finding count against the agent roster as "N of 19" and call the
   // difference "ground unwatched" — two unrelated numbers.)
   const swept = !!s.report;
   const open = findings.length;

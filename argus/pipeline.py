@@ -754,9 +754,12 @@ def run_attack(
     try:
         requested = [a.strip().lower() for a in agents.split(",")] if agents else None
         if requested:
-            unknown = [a for a in requested if a not in AGENT_REGISTRY]
+            from argus.llm.orchestrator import resolve_agent_name
+
+            unknown = [a for a in requested if resolve_agent_name(a) is None]
             if unknown:
-                out.warn(f"Not yet implemented (ignored): {', '.join(unknown)}")
+                out.warn(f"No agent by that name (ignored): {', '.join(unknown)}")
+                _stream_event("system", f"Unknown agent(s) ignored: {', '.join(unknown)}", "high")
 
         # Bias agent order using the last scan's findings, if any.
         prior = load_result()

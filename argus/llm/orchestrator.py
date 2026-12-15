@@ -76,10 +76,25 @@ _DEFAULT_ORDER = [
 ]
 
 
+def resolve_agent_name(name: str) -> str | None:
+    """Registry key for an agent named either by key ("businesslogic") or by
+    its display name ("BusinessLogicAgent"), case-insensitively. None if no
+    agent has that name. The desktop app sends display names; matching only
+    keys silently dropped five of them."""
+    n = name.strip().lower()
+    if n in AGENT_REGISTRY:
+        return n
+    for key, cls in AGENT_REGISTRY.items():
+        if getattr(cls, "name", "").lower() == n:
+            return key
+    return None
+
+
 def _select_order(requested: list[str] | None, prior: list[Finding]) -> list[str]:
     """Resolve which post-recon agents to run and in what order."""
     if requested:
-        order = [a for a in requested if a in AGENT_REGISTRY and a != "reconbot"]
+        resolved = [resolve_agent_name(a) for a in requested]
+        order = list(dict.fromkeys(k for k in resolved if k and k != "reconbot"))
     else:
         order = list(_DEFAULT_ORDER)
 
