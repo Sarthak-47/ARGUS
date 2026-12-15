@@ -152,7 +152,12 @@ class AttackContext:
 
     # ----- findings + feed -----
     def report(self, finding: Finding) -> None:
-        finding.confirmed = True
+        # "Confirmed" means the live target proved it: the agent saw the
+        # exploit work (confidence "high"). A medium/low finding is a real
+        # observation that still needs a person to verify. It used to be
+        # stamped confirmed regardless, which inflated risk scores, built
+        # exploit chains from unproven links and told the user "confirmed".
+        finding.confirmed = finding.confidence == "high"
         self.findings.append(finding)
         self.emit(finding.detector, f"{finding.title}", "crit"
                   if finding.severity in (Severity.CRITICAL, Severity.HIGH) else "ok")

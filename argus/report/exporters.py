@@ -138,9 +138,15 @@ def to_vex(result: ScanResult) -> str:
              "detail": "Argus's import-level reachability analysis found no reference "
                        "to this package in the scanned first-party code."}
             if reachable is False else
-            {"state": "exploitable",
-             "detail": "Package is imported in the scanned first-party code, or "
-                       "reachability could not be determined."}
+            # Import-level analysis can't show the vulnerable function is
+            # called, so "imported" is not "exploitable" — claiming it would
+            # overstate. in_triage is CycloneDX's state for "needs a person".
+            {"state": "in_triage",
+             "detail": "Package is imported in the scanned first-party code; whether the "
+                       "vulnerable code path is used was not determined."}
+            if reachable is True else
+            {"state": "in_triage",
+             "detail": "Reachability could not be determined."}
         )
         vulnerabilities.append({
             "bom-ref": f"vuln-{vid}",

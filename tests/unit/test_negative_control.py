@@ -99,3 +99,16 @@ async def test_failed_request_is_never_confirmed():
 
     assert not (await differential_confirm(ok, ok, fail)).confirmed
     assert not (await differential_confirm(fail, ok, ok)).confirmed
+
+
+def test_only_high_confidence_agent_findings_count_as_confirmed():
+    # report() used to stamp every finding confirmed=True.
+    from argus.agents.base import AttackContext
+    from argus.models import Finding, Severity
+
+    ctx = AttackContext.__new__(AttackContext)
+    ctx.findings = []
+    ctx._on_event = None
+    for conf in ("high", "medium", "low"):
+        ctx.report(Finding(title=conf, severity=Severity.HIGH, category="x", detector="t", confidence=conf))
+    assert [f.confirmed for f in ctx.findings] == [True, False, False]

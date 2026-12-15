@@ -202,10 +202,12 @@ def test_to_vex_is_valid_cyclonedx():
     assert len(data["vulnerabilities"]) == 2
 
 
-def test_to_vex_reachable_dependency_marked_exploitable():
+def test_to_vex_imported_dependency_is_in_triage_not_exploitable():
+    # Import-level reachability can't prove the vulnerable path is used, so
+    # VEX must not claim "exploitable".
     data = json.loads(to_vex(_sample_with_deps()))
     lodash_vuln = next(v for v in data["vulnerabilities"] if "lodash" in v["affects"][0]["ref"])
-    assert lodash_vuln["analysis"]["state"] == "exploitable"
+    assert lodash_vuln["analysis"]["state"] == "in_triage"
     assert lodash_vuln["affects"][0]["ref"] == "npm:lodash@4.17.21"
 
 
