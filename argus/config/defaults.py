@@ -119,9 +119,10 @@ CONFIG_FILES = (
     "vercel.json", "netlify.toml", "railway.json", "serverless.yml",
 )
 
-# Directories never worth scanning.
+# Directories never worth scanning. `.vscode/` is deliberately scanned: its
+# tasks.json and settings.json can run commands when a folder is opened.
 IGNORE_DIRS = {
     ".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build",
-    ".next", ".nuxt", "target", "vendor", ".idea", ".vscode", "coverage",
+    ".next", ".nuxt", "target", "vendor", ".idea", "coverage",
     "site-packages", ".mypy_cache", ".pytest_cache", ".ruff_cache", "_design_export",
 }

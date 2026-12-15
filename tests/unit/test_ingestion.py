@@ -59,3 +59,28 @@ def test_clone_failure_cleans_up_temp_dir():
 
     assert created, "mkdtemp should have been called"
     assert not created[0].exists(), "temp clone dir must be cleaned up on failure"
+
+
+
+def test_editor_config_dir_is_scanned_for_secrets(tmp_path):
+    # .vscode/ settings and tasks can hold real credentials and run commands
+    # on folder open; it used to be skipped by every scanner.
+    from argus.scanner import secrets
+
+    (tmp_path / ".vscode").mkdir()
+    (tmp_path / ".vscode" / "settings.json").write_text(
+        '{"aws.accessKeyId": "AKIAIOSFODNN7EXAMPLQ"}', encoding="utf-8")
+    found = secrets.scan_secrets(tmp_path)
+    assert any(".vscode/settings.json" in (f.file or "").replace("\\", "/") for f in found)
+
+
+def test_github_dir_is_part_of_the_codebase_map(tmp_path):
+    from argus.scanner.ingestion import build_map
+
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "package.json").write_text("{}", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "package.json").write_text("{}", encoding="utf-8")
+    manifests = build_map(tmp_path).dependency_manifests
+    assert ".github/package.json" in manifests
+    assert ".git/package.json" not in manifests

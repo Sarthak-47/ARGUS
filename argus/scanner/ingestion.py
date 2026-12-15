@@ -129,8 +129,9 @@ def build_map(root: Path) -> CodebaseMap:
     """Walk the tree once and produce a CodebaseMap."""
     cmap = CodebaseMap(root=str(root))
     for dirpath, dirnames, filenames in os.walk(root):
-        # prune ignored dirs in-place for speed
-        dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".git")]
+        # prune ignored dirs in-place for speed. Only `.git` itself is noise:
+        # `.github/` (workflows) and `.gitlab/` are code that runs in CI.
+        dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS]
         for fn in filenames:
             full = Path(dirpath) / fn
             rel = str(full.relative_to(root)).replace("\\", "/")
