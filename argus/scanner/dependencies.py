@@ -77,9 +77,16 @@ def audit_pip(root: Path) -> tuple[list[Finding], str | None]:
     if shutil.which("pip-audit") is None:
         return [], "pip-audit not installed — skipped Python dependency audit (pip install pip-audit)"
 
+    # Never run pip-audit bare: with no -r / project path it audits the Python
+    # environment it runs in (Argus's own install), not the scanned repo.
     cmd = ["pip-audit", "-f", "json"]
     if (root / "requirements.txt").exists():
         cmd += ["-r", "requirements.txt"]
+    elif (root / "pyproject.toml").exists():
+        cmd += ["."]
+    else:
+        return [], ("pip-audit can't read Pipfile.lock — run `pipenv requirements > requirements.txt` "
+                    "to include Python dependencies in the audit")
     proc = _run(cmd, root)
     if proc is None or not proc.stdout:
         return [], "pip-audit produced no output"

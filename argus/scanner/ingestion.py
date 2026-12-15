@@ -125,6 +125,11 @@ def _detect_frameworks(root: Path, cmap: CodebaseMap) -> None:
     cmap.frameworks = sorted(fw)
 
 
+# Manifest names are matched case-insensitively; the table has mixed-case
+# names (Pipfile, Gemfile, Cargo.toml) that a lowercased lookup never hit.
+_MANIFESTS_LC = {name.lower() for name in DEPENDENCY_MANIFESTS}
+
+
 def build_map(root: Path) -> CodebaseMap:
     """Walk the tree once and produce a CodebaseMap."""
     cmap = CodebaseMap(root=str(root))
@@ -139,7 +144,7 @@ def build_map(root: Path) -> CodebaseMap:
             name_lc = fn.lower()
             ext = full.suffix.lower()
 
-            if name_lc in DEPENDENCY_MANIFESTS:
+            if name_lc in _MANIFESTS_LC:
                 cmap.dependency_manifests.append(rel)
 
             lang = LANGUAGE_BY_EXT.get(ext)
