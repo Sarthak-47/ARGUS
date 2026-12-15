@@ -318,10 +318,31 @@ async fn run_audit(
   mode: String,
   agents: Option<String>,
   url: Option<String>,
+  depth: Option<String>,
+  authorized_host: Option<String>,
 ) -> Result<String, String> {
-  tauri::async_runtime::spawn_blocking(move || run_audit_blocking(window, target, mode, agents, url))
+  tauri::async_runtime::spawn_blocking(move || {
+    run_audit_blocking(window, target, mode, agents, url, depth, authorized_host)
+  })
     .await
     .map_err(|e| format!("background task panicked: {e}"))?
+}
+
+/// Whether the operator's confirmation in the app names the target that is
+/// about to be attacked. The confirmation dialog sends the host it showed; a
+/// missing or mismatched host means nobody confirmed *this* target, so the
+/// strike is refused rather than passing `--yes-i-am-authorized` on their behalf.
+fn strike_confirmed(strike_target: &str, authorized_host: Option<&str>) -> bool {
+  match authorized_host.map(str::trim) {
+    Some(h) if !h.is_empty() => strike_target.to_lowercase().contains(&h.to_lowercase()),
+    _ => false,
+  }
+}
+
+fn valid_depth(depth: Option<String>) -> Option<String> {
+  depth
+    .map(|d| d.trim().to_lowercase())
+    .filter(|d| matches!(d.as_str(), "quick" | "standard" | "deep"))
 }
 
 fn run_audit_blocking(
@@ -330,7 +351,19 @@ fn run_audit_blocking(
   mode: String,
   agents: Option<String>,
   url: Option<String>,
+  depth: Option<String>,
+  authorized_host: Option<String>,
 ) -> Result<String, String> {
+  if mode != "scan" {
+    let strike_target = url.as_deref().filter(|u| !u.is_empty()).unwrap_or(&target);
+    if !strike_confirmed(strike_target, authorized_host.as_deref()) {
+      return Err(format!(
+        "Not striking {strike_target}: authorization was not confirmed for this target. \
+         Only attack systems you own or are explicitly authorized to test."
+      ));
+    }
+  }
+  let depth = valid_depth(depth);
   let out_dir = std::env::temp_dir().join("argus-gui-report");
   std::fs::create_dir_all(&out_dir).map_err(|e| format!("failed to create output dir: {e}"))?;
   let out_dir_str = out_dir.to_string_lossy().to_string();
@@ -339,12 +372,14 @@ fn run_audit_blocking(
   match mode.as_str() {
     "scan" => {
       cmd.args(["scan", &target]);
+      if let Some(d) = &depth { cmd.args(["--depth", d]); }
     }
     "attack" => {
-      // The GUI has no TTY for the CLI's interactive authorization prompt, and
-      // clicking "Strike the app" here *is* the operator's explicit consent
-      // gesture — pass the same flag a CI/non-interactive CLI invocation
-      // would need, rather than the subprocess silently hanging on stdin.
+      // The GUI has no TTY for the CLI's interactive authorization prompt, so
+      // the app asks instead: the operator confirms in a dialog that names the
+      // host, and `strike_confirmed` above checked that confirmation matches
+      // this target. Only then is the flag passed; the engine still writes
+      // its audit record (authorizations.jsonl) for every strike.
       cmd.arg("attack");
       match url.filter(|u| !u.is_empty()) {
         Some(u) => { cmd.args(["--url", &u]); }
@@ -357,6 +392,7 @@ fn run_audit_blocking(
     }
     _ => {
       cmd.args(["audit", &target, "--yes-i-am-authorized"]);
+      if let Some(d) = &depth { cmd.args(["--depth", d]); }
       if let Some(a) = agents.filter(|a| !a.is_empty()) {
         cmd.args(["--agents", &a]);
       }
@@ -739,7 +775,24 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-  use super::{filter_history_json, resolve_cutoff};
+  use super::{filter_history_json, resolve_cutoff, strike_confirmed, valid_depth};
+
+  #[test]
+  fn strike_needs_a_confirmation_naming_the_target() {
+    assert!(!strike_confirmed("https://shop.example.com", None));
+    assert!(!strike_confirmed("https://shop.example.com", Some("  ")));
+    assert!(!strike_confirmed("https://shop.example.com", Some("other.example.com")));
+    assert!(strike_confirmed("https://shop.example.com/app", Some("shop.example.com")));
+    assert!(strike_confirmed("https://Shop.Example.com", Some("shop.example.com")));
+  }
+
+  #[test]
+  fn only_known_depths_are_passed_to_the_engine() {
+    assert_eq!(valid_depth(Some("Deep".into())), Some("deep".into()));
+    assert_eq!(valid_depth(Some("quick".into())), Some("quick".into()));
+    assert_eq!(valid_depth(Some("--rm".into())), None);
+    assert_eq!(valid_depth(None), None);
+  }
 
   #[test]
   fn fresh_install_resets_cutoff_to_now() {

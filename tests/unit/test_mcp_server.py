@@ -104,3 +104,38 @@ def test_fix_tool_reports_missing_provider_cleanly(tmp_path, monkeypatch):
     content, structured = _call(server, "argus_fix", {"target": str(tmp_path)})
     assert "error" in structured
     assert "No LLM provider" in structured["error"]
+
+
+def test_attack_tool_refuses_hosts_the_user_did_not_authorize(tmp_path, monkeypatch):
+    # An assistant asking is not authorization: a non-loopback host that isn't
+    # in [attack].authorized_hosts must be refused before any request is sent.
+    monkeypatch.setenv("ARGUS_CONFIG_DIR", str(tmp_path))
+    called = []
+
+    async def _never(*a, **k):
+        called.append(a)
+        return [], [], []
+
+    monkeypatch.setattr("argus.llm.orchestrator.run_attack_async", _never)
+    server = build_server()
+    content, structured = _call(server, "argus_attack", {"url": "https://shop.example.com"})
+    assert "Not authorized" in structured["error"]
+    assert "authorized_hosts" in structured["error"]
+    assert called == []
+    assert not (tmp_path / "authorizations.jsonl").exists()
+
+
+def test_attack_tool_allows_a_host_listed_in_config_and_logs_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARGUS_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "config.toml").write_text(
+        '[attack]\nauthorized_hosts = ["staging.example.com"]\n', encoding="utf-8")
+    monkeypatch.setenv("ARGUS_CONFIG", str(tmp_path / "config.toml"))
+
+    async def _fake(url, requested_agents=None):
+        return [], [], []
+
+    monkeypatch.setattr("argus.llm.orchestrator.run_attack_async", _fake)
+    server = build_server()
+    content, structured = _call(server, "argus_attack", {"url": "https://staging.example.com/app"})
+    assert "error" not in structured
+    assert "staging.example.com" in (tmp_path / "authorizations.jsonl").read_text(encoding="utf-8")

@@ -3,21 +3,41 @@
 // duration is computed from real store state — never a scripted figure.
 // See DESIGN.md.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { C, RF, FONT } from "../theme";
 import { AGENTS, DESC } from "../data";
 import { useStore } from "../store";
+// Each note says exactly what the engine's --depth preset does
+// (argus/pipeline.py apply_depth) — nothing more.
 const DEPTH_NOTE: Record<string, string> = {
-  Quick: "A look from the outside. Known signatures and the obvious doors.",
-  Standard: "Authenticated crawl, dependencies resolved to source, each agent one pass.",
-  Deep: "Every lid open. Fuzzing, chained findings, and a second pass over anything that flinched.",
+  Quick: "The fixed checks only: rules, secrets, dependencies, configuration. No mind is asked.",
+  Standard: "Each finding is then weighed by the chosen mind, which may confirm it, re-rate it, or set it aside.",
+  Deep: "As standard, and the mind also reads the riskiest files whole and traces tainted input to where it lands.",
 };
+
+/** The host named in the strike confirmation — what the operator is
+ *  asserting they're authorized to attack. */
+function strikeHost(isCode: boolean, target: string, targetUrl: string): string {
+  const raw = (isCode ? target : targetUrl).trim();
+  if (isCode) return raw;
+  try {
+    return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`).host || raw;
+  } catch {
+    return raw;
+  }
+}
 export function NewScan() {
   const s = useStore();
   const isCode = s.scanMode === "code";
   const openCount = AGENTS.filter((n) => s.scanChecked[n]).length;
   const canStart = isCode ? !!s.target.trim() : !!s.targetUrl.trim();
   const providerReachable = s.isDesktop && s.status?.resolved_provider === s.provider && s.status?.available;
+  const striking = s.phase2;
+  const host = strikeHost(isCode, s.target, s.targetUrl);
+  // Striking asks first, every run: a confirmation naming the host, which the
+  // desktop shell checks before it lets the engine attack anything.
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => { setConfirming(false); }, [host, striking]);
 
   useEffect(() => {
     if (s.isDesktop) s.checkArgusAvailable();
@@ -32,7 +52,7 @@ export function NewScan() {
         letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--bone-dim-2)",
       }}>
         <span>{openCount} OF {AGENTS.length} AGENTS SELECTED</span>
-        <span>{s.depth.toUpperCase()} · {s.phase2 && isCode ? "STRIKING" : "READING ONLY"}</span>
+        <span>{s.depth.toUpperCase()} · {striking ? "STRIKING" : "READING ONLY"}</span>
       </div>
 
       <div style={{
@@ -92,8 +112,9 @@ export function NewScan() {
               </div>
             )}
 
+            {isCode && <>
             <div className="leader" style={{ padding: "9px 0" }}>
-              <span className="k">Depth of the sweep</span>
+              <span className="k">Depth of the reading</span>
               <span className="dots" />
               <span style={{ display: "flex", gap: 20 }}>
                 {(["Quick", "Standard", "Deep"] as const).map((d) => (
@@ -104,6 +125,7 @@ export function NewScan() {
               </span>
             </div>
             <div style={{ fontFamily: "var(--serif)", fontStyle: "italic", fontSize: 15, lineHeight: 1.4, color: "var(--bone-dim-3)", padding: "6px 0 0" }}>{DEPTH_NOTE[s.depth]}</div>
+            </>}
 
             <div className="leader" style={{ marginTop: 8, padding: "9px 0" }}>
               <span className="k">Which mind reasons</span>
@@ -118,7 +140,9 @@ export function NewScan() {
               <span style={{ color: providerReachable ? "var(--gold)" : "var(--grave)" }}>
                 {providerReachable ? "REACHABLE" : "UNVERIFIED"}
               </span>
-              <span style={{ color: "var(--bone-dim-2)" }}>KEY IN KEEPER VAULT</span>
+              <span style={{ color: "var(--bone-dim-2)" }}>
+                {s.provider === "ollama" ? "RUNS ON THIS MACHINE" : "KEY IN ~/.argus/config.toml"}
+              </span>
             </div>
           </div>
 
@@ -168,14 +192,42 @@ export function NewScan() {
           </div>
 
 
+          {confirming && striking ? (
+            <div role="alertdialog" aria-labelledby="strike-q" style={{ marginTop: 16, borderTop: "1px solid var(--grave)", paddingTop: 14, flex: "0 0 auto" }}>
+              <div id="strike-q" style={{ fontFamily: "var(--serif)", fontSize: 19, lineHeight: 1.35, color: "var(--bone)" }}>
+                Argus will actively attack <span style={{ color: "var(--gold)" }}>{host}</span> with real injection, login and access probes.
+              </div>
+              <div style={{ fontFamily: "var(--serif)", fontStyle: "italic", fontSize: 15, lineHeight: 1.4, color: "var(--bone-dim-3)", marginTop: 6 }}>
+                Continue only if you own it or are explicitly authorized to test it. Your confirmation is recorded in ~/.argus/authorizations.jsonl.
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 12 }}>
+                <button className="pick" style={{ fontSize: 15 }} onClick={() => setConfirming(false)}>cancel</button>
+                <button
+                  className="commit"
+                  style={{ fontSize: 18, letterSpacing: "0.18em", border: "none", padding: 0 }}
+                  autoFocus
+                  onClick={() => { setConfirming(false); s.runRealAudit(host); }}
+                >
+                  I am authorized — strike <span className="arrow">→</span>
+                </button>
+              </div>
+            </div>
+          ) : (
           <button
             className="commit"
             style={{ marginTop: 16, width: "100%", justifyContent: "space-between", fontSize: 25, letterSpacing: "0.22em", borderTop: "1px solid var(--rule-strong)", borderBottom: "none", paddingTop: 22, flex: "0 0 auto" }}
             disabled={s.auditRunning || !canStart}
-            onClick={() => { if (s.isDesktop) s.runRealAudit(); else s.setScreen("live"); }}
+            onClick={() => {
+              if (!s.isDesktop) { s.setScreen("live"); return; }
+              if (striking) setConfirming(true); else s.runRealAudit();
+            }}
           >
-            {s.auditRunning ? "Watching…" : "Begin the sweep"} <span className="arrow">→</span>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+              {s.auditRunning ? "Watching…" : striking ? `Strike ${host || "the app"}` : "Begin the reading"}
+            </span>
+            <span className="arrow">→</span>
           </button>
+          )}
         </div>
       </div>
     </div>

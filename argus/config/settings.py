@@ -80,6 +80,12 @@ class Settings:
     def webhook_url(self) -> str:
         return self.data.get("notify", {}).get("webhook_url", "") or ""
 
+    def authorized_hosts(self) -> list[str]:
+        """Hosts the user has pre-authorized for Phase 2 by callers that can't
+        prompt (the MCP tool) — ``[attack].authorized_hosts`` in config.toml."""
+        hosts = self.data.get("attack", {}).get("authorized_hosts", [])
+        return [h for h in hosts if isinstance(h, str)] if isinstance(hosts, list) else []
+
     def cloud_key(self, provider: str) -> str:
         return self.data.get("cloud", {}).get(f"{provider}_key", "") or ""
 

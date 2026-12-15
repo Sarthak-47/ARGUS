@@ -87,8 +87,24 @@ def build_server():
         ...) and returns every confirmed finding with a reproducible PoC.
         `agents` is an optional comma-separated subset (e.g. "injector,xsshunter");
         omit to run the full swarm.
+
+        Only runs against hosts the user listed in `[attack].authorized_hosts`
+        in ~/.argus/config.toml (loopback is always allowed) — an assistant's
+        request alone never authorizes attacking a system.
         """
+        from argus.authorization import preauthorized, record_authorization, target_host
+        from argus.config import load_settings
         from argus.llm.orchestrator import run_attack_async
+
+        if not preauthorized(url, load_settings().authorized_hosts()):
+            host = target_host(url) or url
+            return {"error": (
+                f"Not authorized to attack {host!r}. Argus only attacks systems the user owns or is "
+                "explicitly authorized to test. The user (not the assistant) can allow it by adding "
+                f'authorized_hosts = ["{host}"] under [attack] in ~/.argus/config.toml, '
+                "or run `argus attack --url ...` themselves and confirm at the prompt."
+            )}
+        record_authorization(url)
 
         # The MCP tool call already runs inside an event loop, so this awaits
         # the async orchestrator directly rather than the sync asyncio.run()

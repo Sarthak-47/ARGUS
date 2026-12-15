@@ -21,8 +21,12 @@ import socket
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from argus.config.settings import config_dir
+
+# Loopback is always the operator's own machine — a dev server they started.
+_LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]"}
 
 
 def authorization_log_path() -> Path:
@@ -69,4 +73,38 @@ def confirm_authorization(target: str, *, assume_yes: bool) -> bool:
     if answer == "yes":
         record_authorization(target)
         return True
+    return False
+
+
+def target_host(url: str) -> str:
+    """Lower-cased host of ``url`` (scheme optional), without the port."""
+    raw = url.strip()
+    if "://" not in raw:
+        raw = "http://" + raw
+    return (urlsplit(raw).hostname or "").lower()
+
+
+def preauthorized(url: str, allowed_hosts: list[str]) -> bool:
+    """Whether a human has authorized attacking ``url`` ahead of time.
+
+    For callers with no person at a prompt to ask — the MCP tool an AI
+    assistant calls. The assistant's own say-so can't count (a prompt
+    injection in whatever it's reading could supply it), so authorization
+    has to come from config the user wrote: ``[attack].authorized_hosts``.
+    Loopback is always allowed. An entry of ``"*.example.com"`` covers
+    subdomains of example.com, not example.com itself.
+    """
+    host = target_host(url)
+    if not host:
+        return False
+    if host in _LOOPBACK:
+        return True
+    for entry in allowed_hosts:
+        e = entry.strip().lower()
+        if not e:
+            continue
+        if e.startswith("*.") and host.endswith(e[1:]):
+            return True
+        if host == e:
+            return True
     return False

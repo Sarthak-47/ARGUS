@@ -97,7 +97,9 @@ interface State {
   exportReport: (fmt: string) => Promise<void>;
   setTarget: (t: string) => void;
   setTargetUrl: (u: string) => void;
-  runRealAudit: () => Promise<void>;
+  /** `authorizedHost` is the host the operator confirmed in the strike dialog;
+   * the desktop shell refuses any strike whose target doesn't name it. */
+  runRealAudit: (authorizedHost?: string) => Promise<void>;
   cancelAudit: () => Promise<void>;
   checkArgusAvailable: () => Promise<void>;
   loadArgusPath: () => Promise<void>;
@@ -242,8 +244,8 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  runRealAudit: async () => {
-    const { target, targetUrl, phase1, phase2, scanChecked } = get();
+  runRealAudit: async (authorizedHost) => {
+    const { target, targetUrl, phase1, phase2, scanChecked, depth } = get();
     if (!phase1 && !phase2) {
       set({ auditError: "Turn on at least one of “Read the code” / “Strike the app”." });
       return;
@@ -282,6 +284,10 @@ export const useStore = create<State>((set, get) => ({
         mode,
         agents,
         url: mode === "attack" ? targetUrl.trim() || undefined : undefined,
+        // Depth only shapes Phase 1 (reading the code); a URL-only strike has
+        // no code to read, so it isn't sent there.
+        depth: mode === "attack" ? undefined : depth.toLowerCase(),
+        authorizedHost: mode === "scan" ? undefined : authorizedHost,
       });
       const report = mapReport(JSON.parse(json));
       if (auditTimer) { clearInterval(auditTimer); auditTimer = null; }
