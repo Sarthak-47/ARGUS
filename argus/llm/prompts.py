@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import json
 
+from argus.llm.guard import UNTRUSTED_RULE, wrap_untrusted
+
 ENRICH_SYSTEM = (
     "You are Argus, a precise application-security analyst. You receive raw static-analysis "
     "findings and the file context around them. For each finding you decide whether it is a "
     "true positive, explain it in plain English for the specific codebase, justify a severity, "
     "describe a concrete exploit scenario, and give a minimal fix. Be terse and technical. "
     "Never invent endpoints or code you were not shown. Respond ONLY with valid JSON."
+    + UNTRUSTED_RULE
 )
 
 ENRICH_INSTRUCTIONS = """\
@@ -45,9 +48,8 @@ def build_enrich_user(finding: dict, context: str) -> str:
         + "\n\nFINDING:\n"
         + json.dumps(payload, indent=2)
         + "\n\nCODE CONTEXT (the lines around the finding):\n"
-        + "```\n"
-        + context[:4000]
-        + "\n```\n"
+        + wrap_untrusted(context[:4000], "code-context")
+        + "\n"
     )
 
 
@@ -56,6 +58,7 @@ FREEFORM_SYSTEM = (
     "(auth, payments, admin, or file handling). Look for logic flaws that pattern scanners "
     "miss: broken access control, missing ownership checks, auth bypass via parameter "
     "manipulation, race conditions, and insecure design. Respond ONLY with a JSON array."
+    + UNTRUSTED_RULE
 )
 
 FREEFORM_INSTRUCTIONS = """\
@@ -75,9 +78,9 @@ Return [] if the file has no real issues. No prose outside the JSON array.
 def build_freeform_user(rel_path: str, code: str) -> str:
     return (
         FREEFORM_INSTRUCTIONS
-        + f"\n\nFILE: {rel_path}\n```\n"
-        + code[:8000]
-        + "\n```\n"
+        + f"\n\nFILE: {rel_path}\n"
+        + wrap_untrusted(code[:8000], "source-file")
+        + "\n"
     )
 
 
@@ -87,6 +90,7 @@ FIX_SYSTEM = (
     "smallest correct fix — do not refactor unrelated code, do not change formatting elsewhere, "
     "and never invent code you were not shown. If you cannot produce a safe, targeted patch, say "
     "so honestly. Respond ONLY with valid JSON."
+    + UNTRUSTED_RULE
 )
 
 FIX_INSTRUCTIONS = """\
@@ -121,6 +125,7 @@ TAINT_SYSTEM = (
     "(e.g. a sink with no visible source, or a source that dead-ends before reaching anything "
     "dangerous), do not report it: a partial chain is exactly the kind of speculative guess this "
     "pass exists to avoid. Respond ONLY with valid JSON."
+    + UNTRUSTED_RULE
 )
 
 TAINT_INSTRUCTIONS = """\
@@ -143,9 +148,9 @@ Return [] if no complete source-to-sink chain exists in this file. No prose outs
 def build_taint_user(rel_path: str, code: str) -> str:
     return (
         TAINT_INSTRUCTIONS
-        + f"\n\nFILE: {rel_path}\n```\n"
-        + code[:8000]
-        + "\n```\n"
+        + f"\n\nFILE: {rel_path}\n"
+        + wrap_untrusted(code[:8000], "source-file")
+        + "\n"
     )
 
 
@@ -158,6 +163,7 @@ BIZLOGIC_SYSTEM = (
     "required prior step), free-trial/referral abuse, and price-rounding exploitation. Only propose "
     "sequences against endpoints you were actually shown — never invent one. Keep each sequence to "
     "at most 3 HTTP requests. Respond ONLY with valid JSON."
+    + UNTRUSTED_RULE
 )
 
 BIZLOGIC_INSTRUCTIONS = """\
@@ -179,9 +185,9 @@ def build_bizlogic_user(endpoints: list[dict], recon: dict) -> str:
     return (
         BIZLOGIC_INSTRUCTIONS
         + "\n\nDISCOVERED ENDPOINTS:\n"
-        + json.dumps(endpoints[:40], indent=2)
+        + wrap_untrusted(json.dumps(endpoints[:40], indent=2), "endpoints")
         + "\n\nRECON CONTEXT:\n"
-        + json.dumps(recon, default=str, indent=2)[:2000]
+        + wrap_untrusted(json.dumps(recon, default=str, indent=2)[:2000], "recon")
         + "\n"
     )
 
@@ -203,9 +209,8 @@ def build_fix_user(finding: dict, context: str) -> str:
         + "\n\nFINDING:\n"
         + json.dumps(payload, indent=2)
         + "\n\nCODE CONTEXT (the lines around the finding, with line numbers):\n"
-        + "```\n"
-        + context[:4000]
-        + "\n```\n"
+        + wrap_untrusted(context[:4000], "code-context")
+        + "\n"
     )
 
 
@@ -228,6 +233,7 @@ DOCKERFILE_SYSTEM = (
     "multi-stage, keep the final stage's C library family identical to the builder's (e.g. "
     "both Debian-based, or build fully static with CGO_ENABLED=0 before using alpine). "
     "Respond ONLY with valid JSON."
+    + UNTRUSTED_RULE
 )
 
 DOCKERFILE_INSTRUCTIONS = """\
@@ -248,6 +254,6 @@ def build_dockerfile_user(fingerprint: dict) -> str:
     return (
         DOCKERFILE_INSTRUCTIONS
         + "\n\nREPO FINGERPRINT:\n"
-        + json.dumps(fingerprint, indent=2)[:6000]
+        + wrap_untrusted(json.dumps(fingerprint, indent=2)[:6000], "repo-fingerprint")
         + "\n"
     )

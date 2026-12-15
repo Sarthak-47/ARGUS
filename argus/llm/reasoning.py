@@ -24,6 +24,7 @@ from argus.llm.prompts import (
     build_freeform_user,
     build_taint_user,
 )
+from argus.llm.guard import has_ai_directive
 from argus.llm.provider import BaseProvider, LLMError
 from argus.models import Finding, Severity
 
@@ -64,7 +65,17 @@ def enrich_findings(
     max_findings: int = 40,
     on_progress=None,
 ) -> tuple[list[Finding], int]:
-    """Enrich findings in place. Returns (findings, dropped_false_positive_count)."""
+    """Enrich findings in place. Returns (findings, dismissed_count).
+
+    A finding the model calls a false positive is **kept**, not deleted: it is
+    downgraded to INFO (so it no longer moves the risk score or trips a
+    ``--fail-on`` gate) and tagged ``llm_dismissed`` with the model's reason
+    and the original severity, so a human can always see what the AI waved
+    away and overrule it. The model's verdict is refused outright when the
+    code it was shown contains text aimed at AI reviewers or hidden Unicode —
+    that is precisely the context in which an attacker would try to talk the
+    triage pass out of a real bug.
+    """
     kept: list[Finding] = []
     dropped = 0
     # Enrich the most severe first; pass the rest through untouched.
@@ -86,10 +97,35 @@ def enrich_findings(
             kept.append(f)
             continue
         if parsed.get("false_positive") is True:
+            reason = str(parsed.get("explanation", "")).strip()
+            if has_ai_directive(context) or has_ai_directive(f.evidence or ""):
+                # Possible manipulation: ignore the dismissal, keep the finding
+                # at full severity and say why.
+                f.metadata["llm_dismissal_refused"] = True
+                f.metadata["llm_dismissal_refused_reason"] = (
+                    "The AI suggested this was a false positive, but the surrounding code "
+                    "contains text aimed at AI reviewers or hidden Unicode, so Argus kept it."
+                )
+                kept.append(f)
+                continue
             dropped += 1
+            f.metadata["llm_dismissed"] = True
+            f.metadata["llm_dismiss_reason"] = reason or "The AI judged this a false positive."
+            f.metadata["original_severity"] = f.severity.value
+            f.severity = Severity.INFO
+            f.confidence = "low"
+            kept.append(f)
             continue
         if parsed.get("severity"):
-            f.severity = Severity.coerce(parsed["severity"])
+            proposed = Severity.coerce(parsed["severity"])
+            if proposed.rank < f.severity.rank and (
+                has_ai_directive(context) or has_ai_directive(f.evidence or "")
+            ):
+                # Same manipulation risk as a dismissal, one step softer:
+                # never let tampered context argue a finding *down*.
+                f.metadata["llm_downgrade_refused"] = proposed.value
+            else:
+                f.severity = proposed
         if parsed.get("explanation"):
             f.description = str(parsed["explanation"]).strip()
         if parsed.get("exploit"):

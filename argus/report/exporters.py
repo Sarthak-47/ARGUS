@@ -281,6 +281,11 @@ def to_markdown(result: ScanResult) -> str:
         a(f"- **Detector:** {f.detector}" + (f" · **CWE:** {f.cwe}" if f.cwe else ""))
         if f.compliance:
             a(f"- **Compliance:** {f.compliance['asvs']} · {f.compliance['pci_dss']}")
+        if f.metadata.get("llm_dismissed"):
+            was = f.metadata.get("original_severity")
+            a("- **Dismissed by AI**" + (f" (was {was})" if was else "") + f": {f.metadata.get('llm_dismiss_reason', '')}  ")
+        if f.metadata.get("llm_dismissal_refused"):
+            a(f"- **AI dismissal refused:** {f.metadata.get('llm_dismissal_refused_reason', '')}  ")
         if f.description:
             a(f"\n{f.description}\n")
         if f.evidence:

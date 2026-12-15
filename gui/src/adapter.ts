@@ -24,7 +24,14 @@ export interface EngineFinding {
   confirmed?: boolean;
   poc?: { type?: string; curl?: string; request?: string; response?: string } | null;
   compliance?: { asvs: string; pci_dss: string; label: string } | null;
-  metadata?: { chain_of?: Array<number | string> } | null;
+  metadata?: {
+    chain_of?: Array<number | string>;
+    llm_dismissed?: boolean;
+    llm_dismiss_reason?: string;
+    original_severity?: string;
+    llm_dismissal_refused?: boolean;
+    llm_dismissal_refused_reason?: string;
+  } | null;
 }
 
 export interface EngineReport {
@@ -67,6 +74,7 @@ function detectorToAgent(detector?: string): string {
   if (d.startsWith("supplychain")) return "Supply chain";
   if (d.startsWith("rule:") || d.startsWith("semgrep")) return "Static scan";
   if (d.startsWith("secrets")) return "Secret scan";
+  if (d.startsWith("ai-directives")) return "AI-manipulation scan";
   if (d.startsWith("npm") || d.startsWith("pip")) return "Dependency audit";
   return "Static scan";
 }
@@ -167,6 +175,15 @@ export function mapReport(json: EngineReport): LoadedReport {
     // Exploit chains carry the list of confirmed findings they compound; expose
     // the count so the UI can badge them distinctly from atomic findings.
     chainOf: (f.detector || "").startsWith("chain:") ? (f.metadata?.chain_of?.length ?? 0) : undefined,
+    // The AI triage pass never deletes a finding: one it judged a false
+    // positive arrives downgraded to INFO with its reason, so it stays visible
+    // and overrulable. A refused dismissal (manipulation suspected) says why.
+    aiDismissed: f.metadata?.llm_dismissed
+      ? { reason: f.metadata.llm_dismiss_reason || "", originalSeverity: f.metadata.original_severity || "" }
+      : undefined,
+    aiDismissalRefused: f.metadata?.llm_dismissal_refused
+      ? f.metadata.llm_dismissal_refused_reason || "Argus refused an AI dismissal of this finding."
+      : undefined,
   }));
 
   return {

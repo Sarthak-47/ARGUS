@@ -79,6 +79,11 @@ export interface Finding {
   // Present only on synthesized exploit-chain findings: how many confirmed
   // findings the chain compounds. Drives the ⛓ badge in Reports.
   chainOf?: number;
+  // Set when the AI judged this a false positive (kept, downgraded to INFO).
+  aiDismissed?: { reason: string; originalSeverity: string };
+  // Set when Argus refused the AI's dismissal because the code contained text
+  // aimed at AI reviewers — the reason string explains it to the user.
+  aiDismissalRefused?: string;
 }
 
 // The catalogue of vulnerability classes Argus actually checks for — the

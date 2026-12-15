@@ -127,6 +127,8 @@
     </div>
     <div class="f-body">
       <span class="detector">{{ f.detector }}</span>{% if f.cwe %} · <span class="f-loc">{{ f.cwe }}</span>{% endif %}{% if f.compliance %} · <span class="f-loc">{{ f.compliance.asvs }}</span> · <span class="f-loc">{{ f.compliance.pci_dss }}</span>{% endif %}
+      {% if f.metadata.llm_dismissed %}<div class="kv">DISMISSED BY AI{% if f.metadata.original_severity %} — WAS {{ f.metadata.original_severity }}{% endif %}</div><div class="desc">{{ f.metadata.llm_dismiss_reason }} Kept for review; overrule it if the AI was wrong.</div>{% endif %}
+      {% if f.metadata.llm_dismissal_refused %}<div class="kv">AI DISMISSAL REFUSED</div><div class="desc">{{ f.metadata.llm_dismissal_refused_reason }}</div>{% endif %}
       {% if f.description %}<div class="kv">WHAT IS IT</div><div class="desc">{{ f.description }}</div>{% endif %}
       {% if f.evidence %}<div class="kv">EVIDENCE</div><pre>{{ f.evidence }}</pre>{% endif %}
       {% if f.exploit %}<div class="kv">EXPLOIT</div><div class="desc">{{ f.exploit }}</div>{% endif %}

@@ -196,6 +196,17 @@ export function Reports() {
                     ⛓ CHAIN — COMPOUNDS {sel.chainOf} FINDINGS
                   </div>
                 ) : null}
+                {sel.aiDismissed ? (
+                  <div style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.08em", lineHeight: 1.6, color: "var(--bone-dim)", border: "1px solid var(--bone-dim-2)", padding: "6px 10px", marginTop: 12 }}>
+                    DISMISSED BY AI{sel.aiDismissed.originalSeverity ? ` — WAS ${sel.aiDismissed.originalSeverity}` : ""}
+                    {sel.aiDismissed.reason ? <span style={{ letterSpacing: 0, textTransform: "none" }}> · {sel.aiDismissed.reason}</span> : null}
+                  </div>
+                ) : null}
+                {sel.aiDismissalRefused ? (
+                  <div style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.08em", lineHeight: 1.6, color: "var(--grave-lit)", border: "1px solid var(--grave-border)", background: "var(--grave-panel)", padding: "6px 10px", marginTop: 12 }}>
+                    AI DISMISSAL REFUSED · <span style={{ letterSpacing: 0 }}>{sel.aiDismissalRefused}</span>
+                  </div>
+                ) : null}
               </div>
 
               {(hasText(sel.request) || hasText(sel.response)) && (

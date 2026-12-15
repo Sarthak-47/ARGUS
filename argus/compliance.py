@@ -17,6 +17,8 @@ from __future__ import annotations
 
 # CWE id (bare number as string) -> (ASVS control, PCI-DSS requirement, short label)
 _CWE_MAP: dict[str, tuple[str, str, str]] = {
+    "451": ("V10.2.5", "6.2.4", "Hidden/misleading source (Trojan Source)"),
+    "1427": ("V10.2.5", "6.2.4", "Prompt injection aimed at AI tooling"),
     "20": ("V5.1.3", "6.2.4", "Input validation"),
     "22": ("V12.3.1", "6.2.4", "Path traversal"),
     "77": ("V5.3.8", "6.2.4", "Command injection"),
