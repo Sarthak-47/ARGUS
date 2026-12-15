@@ -574,6 +574,36 @@ fn read_scan_history(limit: usize) -> Result<String, String> {
   }
 }
 
+/// The most recent saved report, so the Register isn't empty after the app
+/// restarts. Empty string when there is none, or when it predates this install
+/// (the same cutoff the history uses, so a fresh install starts clean).
+#[tauri::command]
+fn read_last_report() -> Result<String, String> {
+  let out_dir = std::env::temp_dir().join("argus-gui-last-report");
+  std::fs::create_dir_all(&out_dir).map_err(|e| format!("failed to create output dir: {e}"))?;
+  let json = match export_report_json(&out_dir, &out_dir.to_string_lossy()) {
+    Ok(j) => j,
+    Err(_) => return Ok(String::new()), // no scan saved yet
+  };
+  let cutoff = *HISTORY_CUTOFF.lock().unwrap();
+  Ok(if report_is_current(&json, cutoff) { json } else { String::new() })
+}
+
+fn report_is_current(json: &str, cutoff: Option<f64>) -> bool {
+  let v: serde_json::Value = match serde_json::from_str(json) {
+    Ok(v) => v,
+    Err(_) => return false,
+  };
+  if !v.get("findings").map_or(false, |f| f.is_array()) {
+    return false;
+  }
+  match (cutoff, v.get("started_at").and_then(|t| t.as_f64())) {
+    (Some(c), Some(t)) => t >= c,
+    (Some(_), None) => false,
+    (None, _) => true,
+  }
+}
+
 /// Returns the raw JSON object from `argus compare --format json` — what's
 /// new/fixed since the previous scan, for the Reports screen.
 #[tauri::command]
@@ -790,7 +820,8 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       run_audit, cancel_audit, check_argus_available, read_source_snippet, read_scan_history,
       read_scan_comparison, read_status, set_provider, set_local_model, save_provider_key,
-      suppress_finding, get_argus_path, set_argus_path, clear_argus_path, export_report
+      suppress_finding, get_argus_path, set_argus_path, clear_argus_path, export_report,
+      read_last_report
     ])
     .setup(|app| {
       if let Ok(dir) = app.path().resource_dir() {
@@ -813,7 +844,19 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-  use super::{filter_history_json, partial_report, resolve_cutoff, strike_confirmed, valid_depth};
+  use super::{
+    filter_history_json, partial_report, report_is_current, resolve_cutoff, strike_confirmed, valid_depth,
+  };
+
+  #[test]
+  fn last_report_respects_the_install_cutoff() {
+    let r = r#"{"started_at":2000.0,"findings":[]}"#;
+    assert!(report_is_current(r, None));
+    assert!(report_is_current(r, Some(1500.0)));
+    assert!(!report_is_current(r, Some(2500.0)));
+    assert!(!report_is_current(r#"{"findings":[]}"#, Some(1.0)));
+    assert!(!report_is_current("{}", None));
+  }
 
   #[test]
   fn failed_strike_keeps_this_runs_code_results_marked_partial() {

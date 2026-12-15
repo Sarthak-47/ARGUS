@@ -317,8 +317,18 @@ export const useStore = create<State>((set, get) => ({
   },
 
   loadReport: async () => {
-    // Pull a real Argus report if one was dropped into the app's public dir
-    // (browser dev build). Ships absent, so a fresh app simply has no report.
+    // Desktop: the last saved scan, so the Register survives a restart.
+    if (isTauri()) {
+      try {
+        const json = await invoke<string>("read_last_report");
+        if (json && !get().report) set({ report: mapReport(JSON.parse(json)) });
+      } catch {
+        /* no saved report — the app shows its empty state */
+      }
+      return;
+    }
+    // Browser dev build: a real Argus report dropped into the app's public
+    // dir. Ships absent, so a fresh app simply has no report.
     try {
       const res = await fetch("report.json", { cache: "no-store" });
       if (!res.ok) return;
@@ -398,7 +408,9 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setScreen: (s) => {
-    set({ screen: s, selectedId: null });
+    // Keep the selection: "open this finding" is select() then setScreen(),
+    // and clearing here sent the user to the wrong finding.
+    set({ screen: s });
     // Each screen is its own page — reflect it in the URL hash so back/forward
     // and deep links work. Setting the hash to its current value is a no-op and
     // won't re-fire the hashchange listener in App.
