@@ -102,3 +102,38 @@ def test_unreachable_ollama_is_left_out_of_cloud_chain(monkeypatch):
     monkeypatch.setattr(prov_mod.OllamaProvider, "available", lambda self: False)
     p = get_provider(_settings("groq", local_model="qwen", keys={"groq": "g", "gemini": "m"}))
     assert [x.name for x in p.providers] == ["groq", "gemini"]
+
+
+def test_cloud_call_waits_out_a_rate_limit_then_succeeds(monkeypatch):
+    import httpx
+
+    from argus.llm import provider
+
+    waits, calls = [], []
+    req = httpx.Request("POST", "https://x")
+
+    def fake_post(url, **kw):
+        calls.append(url)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"retry-after": "7"}, request=req)
+        return httpx.Response(200, json={"ok": True}, request=req)
+
+    monkeypatch.setattr(provider.httpx, "post", fake_post)
+    monkeypatch.setattr(provider, "_sleep", waits.append)
+    r = provider._post("https://x", json={})
+    assert r.status_code == 200 and waits == [7.0] and len(calls) == 2
+
+
+def test_rate_limit_waits_are_capped_and_attempts_bounded(monkeypatch):
+    import httpx
+
+    from argus.llm import provider
+
+    waits = []
+    req = httpx.Request("POST", "https://x")
+    monkeypatch.setattr(provider.httpx, "post",
+                        lambda url, **kw: httpx.Response(429, headers={"retry-after": "3600"}, request=req))
+    monkeypatch.setattr(provider, "_sleep", waits.append)
+    r = provider._post("https://x")
+    assert r.status_code == 429
+    assert waits == [provider.MAX_WAIT_SECONDS] * (provider.MAX_ATTEMPTS - 1)

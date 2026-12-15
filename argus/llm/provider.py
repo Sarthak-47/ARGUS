@@ -8,6 +8,7 @@ reads Settings, resolves the active provider via the priority chain, and returns
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -18,6 +19,35 @@ from argus.config.settings import Settings
 
 class LLMError(RuntimeError):
     """Raised when an LLM call fails in a way the caller should know about."""
+
+
+# Rate limits (429) and brief overloads (503) are normal on free tiers (Groq's
+# free plan allows a handful of requests a minute), so a cloud call waits as
+# told and retries a few times before failing. Waits are capped so a scan never
+# stalls for minutes on one call.
+RETRY_STATUSES = (429, 503)
+MAX_ATTEMPTS = 3
+MAX_WAIT_SECONDS = 30.0
+_sleep = time.sleep
+
+
+def _retry_wait(resp: httpx.Response, attempt: int) -> float:
+    raw = resp.headers.get("retry-after", "")
+    try:
+        wait = float(raw)
+    except ValueError:
+        wait = 2.0 * (2 ** attempt)  # no usable header (or an HTTP date): back off
+    return max(0.0, min(wait, MAX_WAIT_SECONDS))
+
+
+def _post(url: str, **kwargs) -> httpx.Response:
+    """``httpx.post`` that honours 429/503 ``retry-after`` for a few attempts."""
+    for attempt in range(MAX_ATTEMPTS):
+        r = httpx.post(url, **kwargs)
+        if r.status_code not in RETRY_STATUSES or attempt == MAX_ATTEMPTS - 1:
+            return r
+        _sleep(_retry_wait(r, attempt))
+    return r  # pragma: no cover - loop always returns
 
 
 @dataclass
@@ -123,7 +153,7 @@ class OpenAICompatProvider(BaseProvider):
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         try:
-            r = httpx.post(self.endpoint, json=payload, headers=headers, timeout=self.timeout)
+            r = _post(self.endpoint, json=payload, headers=headers, timeout=self.timeout)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPError as exc:
@@ -163,7 +193,7 @@ class ClaudeProvider(BaseProvider):
             "fallbacks": "default",
         }
         try:
-            r = httpx.post(self.endpoint, json=payload, headers=headers, timeout=self.timeout)
+            r = _post(self.endpoint, json=payload, headers=headers, timeout=self.timeout)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPError as exc:
@@ -200,7 +230,7 @@ class GeminiProvider(BaseProvider):
         if json_mode:
             payload["generationConfig"]["responseMimeType"] = "application/json"
         try:
-            r = httpx.post(url, json=payload, headers={"x-goog-api-key": self.api_key}, timeout=self.timeout)
+            r = _post(url, json=payload, headers={"x-goog-api-key": self.api_key}, timeout=self.timeout)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPError as exc:
