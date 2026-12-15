@@ -14,6 +14,7 @@ import re
 from urllib.parse import urlencode, urlparse, parse_qs, urlunparse
 
 from argus.agents.base import AgentReport, AttackContext, BaseAgent, Endpoint, build_http_poc
+from argus.agents.control import differential_confirm
 from argus.models import Finding, Severity
 
 # Database error signatures (error-based SQLi).
@@ -27,7 +28,10 @@ _SQL_ERRORS = re.compile(
 )
 
 _ERROR_PAYLOADS = ["'", '"', "')", "';"]
-_BOOL_TRUE = "' OR '1'='1"
+# AND-based true/false pair. The old TRUE payload was an OR tautology, which
+# sqlmap only allows at --risk 3: inside an UPDATE/DELETE it can touch every
+# row of the user's own database. AND can only narrow a query, never widen it.
+_BOOL_TRUE = "' AND '1'='1"
 _BOOL_FALSE = "' AND '1'='2"
 # Time-based: ~3s sleep across common engines.
 _TIME_PAYLOADS = [
@@ -195,28 +199,46 @@ class Injector(BaseAgent):
     async def _boolean_based(
         self, ctx: AttackContext, ep: Endpoint, param: str, seen: set[str], sig: str
     ) -> None:
+        """Boolean-blind SQLi, confirmed with a negative control.
+
+        ``1`` is the original value. ``1' AND '1'='1`` is the benign variant: if
+        the parameter is injectable it is logically identical to the original,
+        so the page must not change. ``1' AND '1'='2`` is the probe: it must
+        change the page. Requiring *both* — on a noise-masked comparison,
+        twice — rules out pages that simply vary between loads and parameters
+        that treat any unusual value as "not found". The old test reported a
+        >60-byte length difference between two requests and nothing else.
+        """
         siblings = self._siblings(ep, param)
-        t = await self.get(ctx, _with_param(ep.url, param, "1" + _BOOL_TRUE, base_params=siblings))
-        f = await self.get(ctx, _with_param(ep.url, param, "1" + _BOOL_FALSE, base_params=siblings))
-        if t is None or f is None:
+
+        def fetch(value: str):
+            return lambda: self.get(ctx, _with_param(ep.url, param, value, base_params=siblings))
+
+        result = await differential_confirm(
+            fetch("1"), fetch("1" + _BOOL_TRUE), fetch("1" + _BOOL_FALSE)
+        )
+        if not result.confirmed:
             return
-        if t.status_code == f.status_code and abs(len(t.text or "") - len(f.text or "")) > 60:
-            seen.add(sig)
-            ctx.report(Finding(
-                title="SQL injection (boolean-based blind)",
-                severity=Severity.HIGH,
-                category="injection",
-                detector="injector:sqli-bool",
-                endpoint=f"{ep.method} {ep.url}",
-                evidence=f"param '{param}': TRUE len {len(t.text or '')} vs FALSE len {len(f.text or '')}",
-                description=f"True and false SQL predicates in '{param}' yield different responses, "
-                            f"indicating boolean-based blind SQL injection.",
-                exploit="Bit-by-bit data exfiltration via boolean conditions.",
-                fix="Use parameterised queries for this parameter.",
-                cwe="CWE-89",
-                cvss=8.6,
-                confidence="medium",
-            ))
+        seen.add(sig)
+        ctx.report(Finding(
+            title="SQL injection (boolean-based blind)",
+            severity=Severity.HIGH,
+            category="injection",
+            detector="injector:sqli-bool",
+            endpoint=f"{ep.method} {ep.url}",
+            evidence=f"param '{param}': {result.evidence()}",
+            description=f"A logically-true SQL predicate in '{param}' leaves the page unchanged while "
+                        f"a false one changes it, on repeated noise-masked comparisons — "
+                        f"boolean-based blind SQL injection.",
+            exploit="Bit-by-bit data exfiltration via boolean conditions.",
+            fix="Use parameterised queries for this parameter.",
+            cwe="CWE-89",
+            cvss=8.6,
+            confidence="high",
+            metadata={"negative_control": "passed",
+                      "benign_similarity": round(result.benign_similarity, 3),
+                      "probe_similarity": round(result.probe_similarity, 3)},
+        ))
 
     @staticmethod
     def _short(url: str) -> str:
