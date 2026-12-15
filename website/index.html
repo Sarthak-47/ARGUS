@@ -116,7 +116,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
       <div class="phase">
         <div class="ph-n">Phase II · Attack Agent</div>
         <h3>Then it strikes.</h3>
-        <p>A swarm of 19 specialised agents attacks the running app — with an out-of-band callback server to confirm blind vulnerabilities, and a runnable proof-of-concept behind every confirmed finding.</p>
+        <p>A swarm of 21 specialised agents attacks the running app — with an out-of-band callback server to confirm blind vulnerabilities, and a runnable proof-of-concept behind every confirmed finding.</p>
       </div>
     </div>
   </div>
@@ -165,18 +165,19 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
 <section class="num alt">
   <div class="wrap">
     <div class="num-head"><span class="idx">05</span><span class="kicker">Why Argus</span></div>
-    <h2>Nobody else combines all six.</h2>
+    <h2>Where Argus fits.</h2>
     <div class="cmp-scroll">
     <table class="cmp">
-      <tr><th></th><th>Static</th><th>Active attack</th><th>LLM reasoning</th><th>Free</th><th>Local model</th><th>Open source</th></tr>
-      <tr><td>Snyk</td><td>✓</td><td>✗</td><td>✗</td><td>Partial</td><td>✗</td><td>✗</td></tr>
-      <tr><td>SonarQube</td><td>✓</td><td>✗</td><td>✗</td><td>Partial</td><td>✗</td><td>Partial</td></tr>
-      <tr><td>Semgrep</td><td>✓</td><td>✗</td><td>✗</td><td>✓</td><td>✗</td><td>✓</td></tr>
-      <tr><td>Burp Suite</td><td>✗</td><td>✓</td><td>✗</td><td>Partial</td><td>✗</td><td>✗</td></tr>
-      <tr><td>OWASP ZAP</td><td>✗</td><td>✓</td><td>✗</td><td>✓</td><td>✗</td><td>✓</td></tr>
-      <tr class="us"><td>Argus</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><th></th><th>Static analysis</th><th>Active attack</th><th>AI triage</th><th>Works with no AI or account</th><th>Open source</th></tr>
+      <tr><td>Snyk</td><td>✓</td><td>Paid</td><td>✓</td><td>✗</td><td>✗</td></tr>
+      <tr><td>SonarQube</td><td>✓</td><td>✗</td><td>✓</td><td>✓</td><td>Partial</td></tr>
+      <tr><td>Semgrep CE</td><td>✓</td><td>✗</td><td>✗</td><td>✓</td><td>✓</td></tr>
+      <tr><td>OWASP ZAP</td><td>✗</td><td>✓</td><td>Add-on</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Strix · Shannon</td><td>AI-only</td><td>✓</td><td>✓</td><td>✗</td><td>✓</td></tr>
+      <tr class="us"><td>Argus</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
     </table>
     </div>
+    <p style="margin-top:18px;">Newer open-source AI pentesters such as Strix and Shannon also pair code reading with live attacks, and are worth a look. Argus's difference: the fixed checks (rules, secrets, dependencies, SBOM, Docker config) run with no AI and no account, and when you do want AI it can run on your own machine through Ollama.</p>
   </div>
 </section>
 
@@ -187,7 +188,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
     <p class="lede">Grab the CLI from PyPI, or the desktop app's native installer for your platform.</p>
     <div class="os-grid">
       <div class="os-card"><h4>Windows</h4><p>NSIS / MSI installer</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
-      <div class="os-card"><h4>macOS</h4><p>Apple Silicon .dmg (M1+)</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
+      <div class="os-card"><h4>macOS</h4><p>Universal .dmg (Apple Silicon and Intel)</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
       <div class="os-card"><h4>Linux</h4><p>.deb · .rpm · .AppImage</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
     </div>
     <div><code class="install" role="button" tabindex="0" aria-label="Copy install command" onclick="copyInstall(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyInstall(this);}"><span>pip install argus-panoptes</span><span class="copy">COPY</span></code></div>
@@ -205,7 +206,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
     </details>
     <details>
       <summary>Does it send my code anywhere?</summary>
-      <p>Only if you configure a cloud LLM provider (Groq, Gemini, Claude, OpenRouter) — and even then, only the specific finding context sent for reasoning, never your whole repo. Local-model mode (Ollama) never leaves your machine.</p>
+      <p>Only if you configure a cloud LLM provider (Groq, Gemini, Claude, OpenRouter), and never your whole repo. What a cloud model receives: each finding with up to 4,000 characters of the code around it (and the same again when you ask for a fix). At Deep depth (<code>--deep</code> / <code>--taint</code>), also up to the first 8,000 characters of each high-risk file it reviews. When attacking a website, the business-logic agent sends up to 40 discovered endpoints, and sandboxing a repo without a Dockerfile sends its top-level file list, dependency manifests and the start of its README. With Ollama nothing leaves your machine, and a local setup never falls back to a cloud model.</p>
     </details>
     <details>
       <summary>Is active attacking (Phase 2) safe to run?</summary>
