@@ -71,7 +71,9 @@ async def test_confirms_abuse_when_every_replayed_step_succeeds():
     findings = [f for f in ctx.findings if f.detector == "businesslogic"]
     assert len(findings) == 1
     f = findings[0]
-    assert f.confirmed is True
+    # Every step succeeding can also mean an idempotent endpoint, so the agent
+    # reports medium confidence: a lead for a person to check, not proven.
+    assert f.confirmed is False and f.confidence == "medium"
     assert "redeem" in f.evidence.lower()
     assert f.poc and f.poc.get("curl", "").startswith("curl")
 

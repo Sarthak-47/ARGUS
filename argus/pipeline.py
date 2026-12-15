@@ -623,7 +623,7 @@ def run_attack(
     banner: bool = True,
 ) -> ScanResult | None:
     from argus.auth import AuthError, load_auth
-    from argus.llm.orchestrator import AGENT_REGISTRY, run_attack_sync
+    from argus.llm.orchestrator import run_attack_sync
     from argus.llm.provider import get_provider
     from argus.sandbox.docker_manager import Sandbox, SandboxError, availability_note, docker_available
     from argus.state import load_result, save_result
