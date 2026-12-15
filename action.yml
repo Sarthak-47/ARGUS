@@ -52,12 +52,18 @@ runs:
       with:
         python-version: "3.12"
 
+    # Inputs reach bash only through environment variables, never via
+    # ${{ }} inside the script: GitHub pastes ${{ }} into the script text
+    # before bash runs, so a crafted input (a branch name passed as
+    # diff-base, say) would execute as shell code.
     - name: Install Argus
       shell: bash
+      env:
+        ARGUS_VERSION: ${{ inputs.version }}
       run: |
-        if [ -n "${{ inputs.version }}" ]; then
-          pip install "argus-panoptes==${{ inputs.version }}" \
-            || pip install "git+https://github.com/Sarthak-47/ARGUS.git@${{ inputs.version }}"
+        if [ -n "$ARGUS_VERSION" ]; then
+          pip install "argus-panoptes==$ARGUS_VERSION" \
+            || pip install "git+https://github.com/Sarthak-47/ARGUS.git@$ARGUS_VERSION"
         else
           pip install argus-panoptes \
             || pip install "git+https://github.com/Sarthak-47/ARGUS.git"
@@ -66,17 +72,21 @@ runs:
     - name: Run Argus scan
       id: scan
       shell: bash
+      env:
+        IN_TARGET: ${{ inputs.target }}
+        IN_FORMAT: ${{ inputs.format }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_POLICY: ${{ inputs.policy }}
+        IN_DIFF_BASE: ${{ inputs.diff-base }}
+        IN_BASELINE: ${{ inputs.baseline }}
       run: |
-        FAIL_FLAG=""
-        if [ -n "${{ inputs.fail-on }}" ]; then FAIL_FLAG="--fail-on ${{ inputs.fail-on }}"; fi
-        POLICY_FLAG=""
-        if [ -n "${{ inputs.policy }}" ]; then POLICY_FLAG="--policy ${{ inputs.policy }}"; fi
-        DIFF_FLAG=""
-        if [ -n "${{ inputs.diff-base }}" ]; then DIFF_FLAG="--diff-base ${{ inputs.diff-base }}"; fi
-        BASELINE_FLAG=""
-        if [ -n "${{ inputs.baseline }}" ]; then BASELINE_FLAG="--baseline ${{ inputs.baseline }}"; fi
-        argus scan "${{ inputs.target }}" --no-llm --format "${{ inputs.format }}" $FAIL_FLAG $POLICY_FLAG $DIFF_FLAG $BASELINE_FLAG
+        args=(scan "$IN_TARGET" --no-llm --format "$IN_FORMAT")
+        if [ -n "$IN_FAIL_ON" ]; then args+=(--fail-on "$IN_FAIL_ON"); fi
+        if [ -n "$IN_POLICY" ]; then args+=(--policy "$IN_POLICY"); fi
+        if [ -n "$IN_DIFF_BASE" ]; then args+=(--diff-base "$IN_DIFF_BASE"); fi
+        if [ -n "$IN_BASELINE" ]; then args+=(--baseline "$IN_BASELINE"); fi
         echo "sarif-file=argus-report/argus.sarif" >> "$GITHUB_OUTPUT"
+        argus "${args[@]}"
 
     - name: Post PR review comments
       # Runs even if the scan step above failed the job (e.g. --fail-on tripped)

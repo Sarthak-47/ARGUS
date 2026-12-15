@@ -85,7 +85,13 @@ def context_from_env(env: dict[str, str] | None = None) -> PrContext | None:
     pr = payload.get("pull_request")
     if not isinstance(pr, dict) or not pr.get("number"):
         return None
-    return PrContext(owner=owner, repo=repo, pr_number=int(pr["number"]), commit_sha=sha, token=token)
+    # On pull_request events GITHUB_SHA is GitHub's synthetic merge commit,
+    # which isn't part of the PR, so review comments anchored to it fail.
+    # Anchor to the PR's head commit instead.
+    head = pr.get("head")
+    head_sha = head.get("sha") if isinstance(head, dict) else None
+    return PrContext(owner=owner, repo=repo, pr_number=int(pr["number"]),
+                     commit_sha=head_sha or sha, token=token)
 
 
 def finding_fingerprint(f: Finding) -> str:

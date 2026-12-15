@@ -176,3 +176,17 @@ async def test_empty_findings_list_is_a_clean_noop():
     result = await post_review_comments(_ctx(), [])
     assert result.posted == 0
     assert result.errors == []
+
+
+def test_comments_anchor_to_the_pr_head_not_the_merge_commit(tmp_path):
+    import json
+
+    from argus.prcomments import context_from_env
+
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 7, "head": {"sha": "headsha"}}}), encoding="utf-8")
+    ctx = context_from_env({
+        "GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "mergesha", "GITHUB_EVENT_PATH": str(event),
+    })
+    assert ctx.commit_sha == "headsha"

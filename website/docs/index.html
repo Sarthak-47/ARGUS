@@ -89,14 +89,23 @@ docker run --rm -v "$PWD:/src" argus scan /src --no-llm</code></pre>
     <div class="doc-block" id="ci">
       <h3>Put it in CI</h3>
       <p>Add Argus to any repo and publish findings to GitHub's <b style="color:var(--clayHi);">Security tab</b>:</p>
-      <pre><code>- uses: Sarthak-47/ARGUS@main
-  id: argus
-  with:
-    target: "."
-    fail-on: "critical"      # fail the build on critical findings
-- uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: ${{ steps.argus.outputs.sarif-file }}</code></pre>
+      <pre><code>jobs:
+  argus:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # lets the SARIF upload reach the Security tab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Sarthak-47/ARGUS@main
+        id: argus
+        with:
+          target: "."
+          fail-on: "critical"      # fail the build on critical findings
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()               # upload even when fail-on failed the job
+        with:
+          sarif_file: ${{ steps.argus.outputs.sarif-file }}</code></pre>
       <p>For finer control than one severity threshold, drop a <code>.argus-policy.toml</code> at the repo
       root (or pass <code>--policy &lt;file&gt;</code>) to fail/warn/ignore per category, detector, or
       confirmed status. <code>--diff-base main</code> reports only findings in files a PR changed, so a

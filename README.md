@@ -163,14 +163,23 @@ deterministic scan** (rules + dependency audit + secret detection).
 Add Argus to any repo and publish findings to GitHub's **Security tab**:
 
 ```yaml
-- uses: Sarthak-47/ARGUS@main
-  id: argus
-  with:
-    target: "."
-    fail-on: "critical"      # fail the build on critical findings
-- uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: ${{ steps.argus.outputs.sarif-file }}
+jobs:
+  argus:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # lets the SARIF upload reach the Security tab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Sarthak-47/ARGUS@main
+        id: argus
+        with:
+          target: "."
+          fail-on: "critical"      # fail the build on critical findings
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()               # upload even when fail-on failed the job
+        with:
+          sarif_file: ${{ steps.argus.outputs.sarif-file }}
 ```
 
 `argus scan --format sarif` and `argus scan --fail-on high` also work standalone in any pipeline.

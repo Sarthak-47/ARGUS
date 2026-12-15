@@ -3,14 +3,23 @@
 ## GitHub Actions
 
 ```yaml
-- uses: Sarthak-47/ARGUS@main
-  id: argus
-  with:
-    target: "."
-    fail-on: "critical"      # fail the build on critical findings
-- uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: ${{ steps.argus.outputs.sarif-file }}
+jobs:
+  argus:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # lets the SARIF upload reach the Security tab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Sarthak-47/ARGUS@main
+        id: argus
+        with:
+          target: "."
+          fail-on: "critical"      # fail the build on critical findings
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()               # upload even when fail-on failed the job
+        with:
+          sarif_file: ${{ steps.argus.outputs.sarif-file }}
 ```
 
 Full input list:
