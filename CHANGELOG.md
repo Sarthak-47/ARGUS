@@ -5,6 +5,70 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-16
+
+### Added
+- **Known-malware packages.** Every npm and PyPI dependency Argus can read is
+  checked against OpenSSF's malicious-packages list (OSV `MAL-` advisories) in
+  one batched lookup. Sources: `package.json`, `package-lock.json` /
+  `npm-shrinkwrap.json` (transitive packages included), `requirements*.txt`,
+  `poetry.lock` and `Pipfile.lock`.
+- **Names missing from the registry.** A direct dependency that doesn't exist
+  on npm or PyPI is flagged.
+  - If it's private, anyone can publish the same name. This is high severity
+    when pip uses `--extra-index-url`, which is the dependency-confusion
+    setup.
+  - If it's made up, often by an AI assistant, attackers can register the
+    name (slopsquatting).
+- **`argus check <package>`**: vet a package before installing it. It reports
+  known malware, whether the name exists, whether it's under 30 days old, and
+  whether it imitates a popular name. Exits 1 for malware or a missing name.
+  The same check is available to AI assistants as the `argus_check_package`
+  MCP tool.
+- **GitHub Actions analysis** of `.github/workflows/*` and `action.yml`:
+  - template injection of attacker-controlled values into `run:` and
+    github-script;
+  - `pull_request_target` / `workflow_run` jobs that check out the PR head;
+  - `toJSON(secrets)` (the Shai-Hulud worm's secret dump);
+  - third-party actions pinned to a movable tag instead of a commit SHA;
+  - `permissions: write-all`;
+  - self-hosted runners on public triggers;
+  - checkout tokens uploaded with workspace artifacts.
+
+  zizmor's findings are merged in when it's installed.
+- **Editor and AI-assistant config that runs code or holds secrets:**
+  - `.vscode/tasks.json` tasks that run when the folder opens;
+  - MCP server definitions that download and run code, use unpinned packages,
+    use plain HTTP, or have API keys committed;
+  - Claude Code hooks, approve-all permissions and auto-enabled MCP servers;
+  - dev container lifecycle commands, including `initializeCommand`, which
+    runs on your machine.
+- **Unsafe model loading:**
+  - rules for `torch.load` without `weights_only=True`, joblib/dill/
+    cloudpickle, `numpy.load(allow_pickle=True)`, Keras `safe_mode=False` and
+    `trust_remote_code=True`;
+  - committed `.pkl` / `.pt` / `.bin` / `.joblib` / `.ckpt` files are read
+    opcode by opcode, never unpickled, and flagged when they'd run code on
+    load.
+- **ORM raw-SQL rules:** Django `extra()` / `RawSQL`, SQLAlchemy `text()`,
+  Prisma `$queryRawUnsafe`, knex `*Raw`, ActiveRecord interpolation,
+  Laravel `DB::raw` / `whereRaw`, and Go / GORM queries built with `Sprintf`.
+- **License policy.** A `[licenses]` table in `.argus-policy.toml` lists SPDX
+  patterns to deny or allow. SPDX expressions are honoured. Findings have
+  category `license`, so policy rules decide whether they fail CI.
+- **`ARGUS_OFFLINE=1`** turns off every network lookup Argus makes on its own.
+
+### Fixed
+- The pre-commit hook now catches secrets in `.env.local` / `.env.production`.
+  The 1.2.36 fix hadn't reached it. The hook now also checks staged workflows
+  and editor/assistant config.
+
+### Changed
+- Argus's own workflows pin third-party actions to commit SHAs. The new CI
+  check found them.
+- Privacy: the dependency checks send package names and versions (never code)
+  to OSV and the npm/PyPI registries.
+
 ## [1.2.36] — 2026-12-16
 
 ### Security
