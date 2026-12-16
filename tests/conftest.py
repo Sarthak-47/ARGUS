@@ -18,6 +18,9 @@ def isolated_config(tmp_path, monkeypatch):
     cfg_dir.mkdir()
     monkeypatch.setenv("ARGUS_CONFIG_DIR", str(cfg_dir))
     monkeypatch.setenv("ARGUS_CONFIG", str(cfg_dir / "config.toml"))
+    # No package-registry / OSV lookups from the suite; tests that exercise
+    # them use a mock transport and clear this themselves.
+    monkeypatch.setenv("ARGUS_OFFLINE", "1")
     yield cfg_dir
 
 

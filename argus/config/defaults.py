@@ -102,7 +102,8 @@ LANGUAGE_BY_EXT = {
 DEPENDENCY_MANIFESTS = {
     "package.json": "node", "package-lock.json": "node", "yarn.lock": "node",
     "pnpm-lock.yaml": "node", "requirements.txt": "python", "pyproject.toml": "python",
-    "Pipfile": "python", "poetry.lock": "python", "go.mod": "go", "go.sum": "go",
+    "Pipfile": "python", "Pipfile.lock": "python", "poetry.lock": "python",
+    "npm-shrinkwrap.json": "node", "go.mod": "go", "go.sum": "go",
     "Gemfile": "ruby", "Gemfile.lock": "ruby", "pom.xml": "java",
     "build.gradle": "java", "composer.json": "php", "Cargo.toml": "rust",
 }

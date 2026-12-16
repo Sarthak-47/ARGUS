@@ -77,7 +77,7 @@ def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> 
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
+        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, packages, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -138,6 +138,14 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         sc_findings, sc_notes = supplychain.audit_supply_chain(root, manifests)
         result.extend(sc_findings)
         for note in sc_notes:
+            out.info(note)
+
+        # 4b2) Known malware and names missing from the public registry -------
+        out.step("Checking packages against known malware…")
+        _stream_event("system", "Checking packages against known malware…", "ok")
+        pkg_findings, pkg_notes = packages.scan_packages(root, manifests)
+        result.extend(pkg_findings)
+        for note in pkg_notes:
             out.info(note)
 
         # 4c) Package inventory (for `argus report --format sbom`) -------------
