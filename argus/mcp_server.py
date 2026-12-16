@@ -81,6 +81,22 @@ def build_server():
         return result.to_dict()
 
     @server.tool()
+    def argus_check_package(name: str, ecosystem: str = "npm", version: str | None = None) -> dict[str, Any]:
+        """Check a package BEFORE installing or suggesting it. `ecosystem` is "npm"
+        or "pypi". Returns a verdict: "malicious" (listed in OpenSSF's malicious
+        packages via OSV: don't install), "missing" (not on the registry: the name
+        may be made up, and anyone could register it), "caution" (published in the
+        last 30 days, or one letter away from a popular package's name), "ok", or
+        "unknown" (registry unreachable). Sends only the name and version.
+        """
+        from argus.scanner.packages import check_package
+
+        try:
+            return check_package(ecosystem, name, version).to_dict()
+        except Exception as exc:
+            return _error_dict(exc)
+
+    @server.tool()
     async def argus_attack(url: str, agents: str | None = None) -> dict[str, Any]:
         """Run Argus's Phase 2 attack swarm against an already-running app at
         `url`. Actively exploits the target (SQLi, XSS, SSRF, auth bypass, IDOR,

@@ -274,6 +274,62 @@ def report(
 
 
 # --------------------------------------------------------------------------- #
+# check  (vet one package before installing it)
+# --------------------------------------------------------------------------- #
+@app.command()
+def check(
+    package: str = typer.Argument(..., help="Package name, optionally name@version or name==version."),
+    ecosystem: str = typer.Option("npm", "--ecosystem", "-e", help="npm | pypi"),
+    as_json: bool = typer.Option(False, "--json", help="Print the result as JSON."),
+) -> None:
+    """Check a package before installing it: known malware, whether it exists,
+    how new it is, and whether its name imitates a popular package.
+
+    Exits 1 for a known-malicious package or a name that isn't on the registry,
+    so it can gate an install script or an AI assistant's hook.
+    """
+    import json as _json
+
+    from argus.scanner.packages import check_package
+
+    name, version = package, None
+    if "==" in package:
+        name, version = package.split("==", 1)
+    elif package.rfind("@") > 0:  # not the leading @ of a scoped npm name
+        i = package.rfind("@")
+        name, version = package[:i], package[i + 1:]
+    try:
+        rep = check_package(ecosystem, name.strip(), (version or "").strip() or None)
+    except ValueError as exc:
+        out.error(str(exc))
+        raise typer.Exit(code=2)
+    if as_json:
+        out.console.print_json(_json.dumps(rep.to_dict()))
+    else:
+        label = f"{rep.name}@{rep.version}" if rep.version else rep.name
+        if rep.malware:
+            out.error(f"{label} is known malware.")
+            for m in rep.malware:
+                out.console.print(f"  {m['id']}: {m['summary'] or 'malicious package'} ({m['affected']})")
+                out.console.print(f"  https://osv.dev/vulnerability/{m['id']}")
+        elif rep.exists is False:
+            reg = "npm" if rep.eco == "npm" else "PyPI"
+            out.error(f"{rep.name} isn't on {reg}. If an AI suggested it, it may be made up, and "
+                      "anyone could register it.")
+        else:
+            out.success(f"{label}: no known-malware advisory." if rep.exists else
+                        f"{label}: no known-malware advisory found.")
+        if rep.typosquat_of:
+            out.warn(f"The name is one letter away from the popular package '{rep.typosquat_of}'.")
+        if rep.is_new and rep.first_published:
+            out.warn(f"First published {rep.first_published:%Y-%m-%d}, under 30 days ago.")
+        for e in rep.errors:
+            out.info(e)
+    if rep.verdict in ("malicious", "missing"):
+        raise typer.Exit(code=1)
+
+
+# --------------------------------------------------------------------------- #
 # pr-comment  (CI: post findings as inline GitHub PR review comments)
 # --------------------------------------------------------------------------- #
 @app.command(name="pr-comment")

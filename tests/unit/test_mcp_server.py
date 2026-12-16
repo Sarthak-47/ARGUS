@@ -24,13 +24,13 @@ def _call(server, name: str, args: dict):
     return asyncio.run(server.call_tool(name, args))
 
 
-def test_server_registers_all_three_tools():
+def test_server_registers_all_four_tools():
     import asyncio
 
     server = build_server()
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
-    assert names == {"argus_scan", "argus_attack", "argus_fix"}
+    assert names == {"argus_scan", "argus_attack", "argus_fix", "argus_check_package"}
 
 
 def test_scan_tool_no_stdout_leakage(tmp_path):
