@@ -77,7 +77,7 @@ def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> 
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
+        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -181,6 +181,11 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         out.step("Checking for hidden or AI-directed instructions…")
         _stream_event("system", "Checking for hidden or AI-directed instructions…", "ok")
         result.extend(ai_directives.scan_ai_directives(root))
+
+        # 6c) Editor / AI-assistant config that runs code or holds secrets ------
+        out.step("Checking editor and AI-assistant config…")
+        _stream_event("system", "Checking editor and AI-assistant config…", "ok")
+        result.extend(agent_config.scan_agent_config(root))
 
         # 7) LLM reasoning -----------------------------------------------------
         if not no_llm:
