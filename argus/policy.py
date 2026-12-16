@@ -30,6 +30,14 @@ explicit path via ``--policy``)::
     detector = "secrets-entropy"   # noisy heuristic — never block CI on it
     action = "ignore"
 
+The same file can hold a license policy (see :mod:`argus.scanner.licenses`)::
+
+    [licenses]
+    deny  = ["GPL-*", "AGPL-*"]
+    allow = ["MIT", "Apache-2.0", "BSD-*", "ISC"]   # optional
+
+Its findings have category ``license``, so a rule decides whether they gate.
+
 ``fail`` findings make ``argus scan --policy ...`` exit non-zero (CI gate);
 ``warn`` findings are reported but don't fail the build; ``ignore`` findings
 are counted but excluded from the gate decision entirely.

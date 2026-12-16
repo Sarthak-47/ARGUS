@@ -74,10 +74,11 @@ def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> 
     return deep, no_llm, taint
 
 
-def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
+def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False,
+             policy: str | None = None) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, packages, rules_builtin,
+        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, licenses, model_files, packages, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -147,6 +148,16 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         result.extend(pkg_findings)
         for note in pkg_notes:
             out.info(note)
+
+        # 4b3) License policy ([licenses] in .argus-policy.toml) ------------
+        lic_policy = _license_policy(root, policy)
+        if lic_policy.active:
+            out.step("Checking dependency licenses against your policy…")
+            _stream_event("system", "Checking dependency licenses against your policy…", "ok")
+            lic_findings, lic_notes = licenses.scan_licenses(root, manifests, lic_policy)
+            result.extend(lic_findings)
+            for note in lic_notes:
+                out.info(note)
 
         # 4c) Package inventory (for `argus report --format sbom`) -------------
         result.sbom_components = collect_packages(root, manifests)
@@ -312,7 +323,7 @@ def run_scan(
 
     out.banner()
     out.rule(f"STATIC SCAN — {target}")
-    result = _do_scan(target, deep=deep, depth=depth, no_llm=no_llm, taint=taint)
+    result = _do_scan(target, deep=deep, depth=depth, no_llm=no_llm, taint=taint, policy=policy)
     result.findings, suppressed_count = apply_suppressions(target, result.findings)
     if suppressed_count:
         out.info(f"{suppressed_count} finding(s) suppressed (ignored) — "
@@ -485,6 +496,23 @@ def _filter_to_baseline(baseline_path: str, result: ScanResult) -> None:
     result._seen = {f.dedup_key(): f for f in kept}
     out.info(f"Baseline ({path.name}): {baselined} of {before} finding(s) were already "
              f"accepted; {len(kept)} new.")
+
+
+def _license_policy(root: Path, policy_path: str | None):
+    """The [licenses] table of the explicit policy file, or of the target's own
+    .argus-policy.toml. A malformed file is reported by the policy gate later."""
+    from argus.policy import DEFAULT_POLICY_FILENAME
+    from argus.scanner.licenses import LicensePolicy, parse_license_policy
+
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover - 3.10
+        import tomli as tomllib  # type: ignore
+    path = Path(policy_path).expanduser() if policy_path else root / DEFAULT_POLICY_FILENAME
+    try:
+        return parse_license_policy(tomllib.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return LicensePolicy()
 
 
 def _maybe_gate_on_policy(target: str, result: ScanResult, policy_path: str | None) -> bool:

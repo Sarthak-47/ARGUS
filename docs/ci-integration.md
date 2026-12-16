@@ -44,6 +44,25 @@ See [`.argus-policy.example.toml`](../.argus-policy.example.toml) for the full
 rule syntax (match by severity, category, detector prefix, or confirmed
 status; first match wins). `argus scan` exits 2 on a policy failure.
 
+### License policy
+
+The same file can say which dependency licenses you accept:
+
+```toml
+[licenses]
+deny  = ["GPL-*", "AGPL-*", "SSPL-*"]
+allow = ["MIT", "Apache-2.0", "BSD-*", "ISC"]   # optional: anything else is flagged
+unknown = "warn"                                # or "ignore"
+
+[[rules]]
+category = "license"
+action = "fail"
+```
+
+SPDX expressions are understood (`MIT OR GPL-3.0-only` passes, `MIT AND
+GPL-3.0-only` doesn't). Licenses come from `package-lock.json`, which records
+them for every package, and from PyPI metadata for Python requirements.
+
 ## Diff-aware scanning (don't fail CI on a pre-existing backlog)
 
 ```bash

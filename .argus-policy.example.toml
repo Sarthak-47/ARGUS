@@ -36,3 +36,13 @@ action = "warn"
 [[rules]]
 category = "hardening"
 action = "warn"
+
+# Dependency licenses your project accepts. Findings have category "license".
+# [licenses]
+# deny  = ["GPL-*", "AGPL-*", "SSPL-*"]
+# allow = ["MIT", "Apache-2.0", "BSD-*", "ISC"]   # optional: anything else is flagged
+# unknown = "warn"                                # or "ignore"
+#
+# [[rules]]
+# category = "license"
+# action = "fail"
