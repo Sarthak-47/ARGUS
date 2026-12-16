@@ -77,7 +77,7 @@ def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> 
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        ai_directives, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
+        ai_directives, cicd, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -148,6 +148,11 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         _stream_event("system", "Checking container/IaC config…", "ok")
         iac_findings, _ = iac.scan_iac(root)
         result.extend(iac_findings)
+
+        # 4d1) GitHub Actions workflows ---------------------------------------
+        out.step("Checking CI workflows…")
+        _stream_event("system", "Checking CI workflows…", "ok")
+        result.extend(cicd.scan_cicd(root))
 
         # 4d2) Committed model files that run code when loaded ----------------
         out.step("Checking committed model files…")
