@@ -79,7 +79,7 @@ Risk Score 98/100  [CRITICAL]
 
 | Phase | What it does |
 |---|---|
-| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
+| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
 | **2 · Attack Agent** | Points a swarm of **21 specialised agents** at the running app — orchestrated in a loop, with an out-of-band callback server to confirm *blind* vulnerabilities, and every confirmed finding carries a runnable proof-of-concept (curl command + real request/response), not just a description. |
 
 ### The attack swarm
@@ -285,11 +285,28 @@ pip install 'argus-panoptes[mcp]'
 argus mcp-server
 ```
 
-Exposes `argus_scan`, `argus_attack`, and `argus_fix` as MCP tools, so Copilot,
-Cursor, or Claude Code can run a real security scan/attack/fix directly instead
-of you shelling out and pasting results back in. Point your MCP client's config
+Exposes `argus_scan`, `argus_attack`, `argus_fix` and `argus_check_package` as
+MCP tools, so Copilot, Cursor, or Claude Code can run a real security
+scan/attack/fix directly instead of you shelling out and pasting results back
+in, and can check a package before suggesting or installing it.
+`argus_attack` only attacks hosts you list under `[attack] authorized_hosts` in
+`~/.argus/config.toml` (your own machine is always allowed). Point your MCP client's config
 at the `argus mcp-server` command (stdio transport) the same way you'd add any
 other MCP server.
+
+## Check a package before you install it
+
+```bash
+argus check flatmap-stream          # npm (default)
+argus check requests==2.32.0 -e pypi
+```
+
+Reports known malware (OpenSSF's malicious-packages list, via OSV), whether the
+name exists on the registry at all (AI assistants sometimes suggest packages
+that don't, and attackers register those names), whether it was first published
+in the last 30 days, and whether the name is one letter away from a popular
+package. Exits 1 for malware or a missing name. Only the name and version are
+sent. `ARGUS_OFFLINE=1` turns off every network lookup Argus makes on its own.
 
 ## Catch it before it commits (pre-commit hook)
 
@@ -379,7 +396,12 @@ machine through Ollama.
 
 - ✅ **Phase 1 — Static analysis** (`argus scan`): rules, dependency audit, behavioral supply-chain
   manifest analysis (typosquats, unpinned versions, download-then-execute and obfuscated install
-  scripts, env-secret exfiltration, sensitive-path writes), secret detection, LLM reasoning
+  scripts, env-secret exfiltration, sensitive-path writes), known-malware packages (OSV `MAL-`
+  advisories, transitive packages included) and dependency-confusion / made-up names, GitHub
+  Actions analysis (template injection, `pull_request_target` + PR checkout, `toJSON(secrets)`,
+  unpinned actions), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
+  hooks and permissions, dev containers), pickled model files scanned without unpickling,
+  license allow/deny policy, secret detection, LLM reasoning
   (`--deep` free-form review, `--taint` source-to-sink taint tracing), reports (HTML/JSON/
   Markdown/SARIF/PDF/Jira CSV), CycloneDX SBOM + VEX export, and OWASP ASVS / PCI-DSS tags per
   finding.
@@ -405,7 +427,7 @@ machine through Ollama.
   CodeView, Settings) rendering real engine data, including captured PoCs.
 - ✅ **Desktop shell**: Tauri 2.0 wraps the GUI as a real native app that invokes the Python engine
   directly (real scans, not just dropped-in JSON). `desktop-release.yml` builds Windows/macOS
-  (universal)/Linux installers on tag; v0.1.0–v1.2.36 published. Ships with no demo
+  (Apple Silicon)/Linux installers on tag; v0.1.0–v1.2.36 published. Ships with no demo
   data — every screen shows real engine output or an honest empty/first-run state.
 - ✅ **CI-ready**: SARIF output, `--fail-on`, per-rule policy gating (`.argus-policy.toml`),
   GitHub Action, Docker image, green test suite (580+ tests).

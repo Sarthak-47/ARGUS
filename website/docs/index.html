@@ -47,6 +47,7 @@
       <a href="#ci">CI</a>
       <a href="#auth">Auth &amp; API specs</a>
       <a href="#mcp">MCP server</a>
+      <a href="#check">Package check</a>
       <a href="#precommit">Pre-commit</a>
       <a href="#fix">Auto-fix PRs</a>
       <a href="#export">DefectDojo / Jira / VEX</a>
@@ -135,9 +136,25 @@ docker run --rm -v "$PWD:/src" argus scan /src --no-llm</code></pre>
       <h3>Run it from your editor (MCP server)</h3>
       <pre><code>pip install 'argus-panoptes[mcp]'
 argus mcp-server</code></pre>
-      <p>Exposes <code>argus_scan</code>, <code>argus_attack</code>, and <code>argus_fix</code> as MCP
-      tools, so Copilot, Cursor, or Claude Code can run a real scan/attack/fix directly — point your MCP
-      client's config at the <code>argus mcp-server</code> command (stdio transport).</p>
+      <p>Exposes <code>argus_scan</code>, <code>argus_attack</code>, <code>argus_fix</code> and
+      <code>argus_check_package</code> as MCP tools, so Copilot, Cursor, or Claude Code can run a real
+      scan/attack/fix directly, and check a package before installing it — point your MCP client's
+      config at the <code>argus mcp-server</code> command (stdio transport).</p>
+      <p><code>argus_attack</code> only attacks hosts you list yourself, so an assistant can't be talked
+      into attacking anything else:</p>
+      <pre><code># ~/.argus/config.toml
+[attack]
+authorized_hosts = ["staging.example.com", "*.preview.example.com"]   # localhost is always allowed</code></pre>
+    </div>
+
+    <div class="doc-block" id="check">
+      <h3>Check a package before you install it</h3>
+      <pre><code>argus check flatmap-stream
+argus check requests==2.32.0 -e pypi</code></pre>
+      <p>Reports known malware (OpenSSF's malicious-packages list, via OSV), whether the name exists on
+      the registry at all, whether it's under 30 days old, and whether it imitates a popular package.
+      Exits 1 for malware or a missing name. Only the name and version are sent;
+      <code>ARGUS_OFFLINE=1</code> turns off every network lookup Argus makes on its own.</p>
     </div>
 
     <div class="doc-block" id="precommit">

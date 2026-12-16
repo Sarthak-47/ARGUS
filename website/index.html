@@ -111,7 +111,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
       <div class="phase">
         <div class="ph-n">Phase I · Static Analysis</div>
         <h3>Read, before it runs.</h3>
-        <p>Built-in rules, dependency CVEs, secret detection (regex + entropy + git history), behavioral supply-chain analysis, then an LLM layer that validates and explains every finding for <i>your</i> code.</p>
+        <p>Built-in rules, dependency CVEs, known-malware packages, GitHub Actions workflows, editor and AI-assistant config that runs code when a repo is opened, pickled model files, secret detection (regex + entropy + git history) and license policy, then an LLM layer that validates and explains every finding for <i>your</i> code.</p>
       </div>
       <div class="phase">
         <div class="ph-n">Phase II · Attack Agent</div>
@@ -153,7 +153,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
     <div class="meet">
       <div><h4>Command line</h4><p><code>pip install argus-panoptes</code> — scan, attack, fix, and export SARIF/PDF/Jira from one binary.</p></div>
       <div><h4>CI-native</h4><p>A GitHub Action, <code>--fail-on</code> severity gating, and per-rule policy files for PR checks that actually block.</p></div>
-      <div><h4>Inside your editor</h4><p><code>argus mcp-server</code> exposes scan/attack/fix as MCP tools for Claude Code, Cursor, and Copilot.</p></div>
+      <div><h4>Inside your editor</h4><p><code>argus mcp-server</code> gives Claude Code, Cursor and Copilot scan, attack and fix tools, plus a package check so they don't install malware or a name that doesn't exist.</p></div>
       <div><h4>Desktop app</h4><p>A real native shell (Tauri) driving the same Python engine — live attack feed, reports, and settings, no demo data.</p></div>
       <div><h4>Pre-commit hook</h4><p>Catch a hardcoded secret or an injectable query before it ever reaches a PR.</p></div>
       <div><h4>Local or BYOK</h4><p>Run fully offline against a local Ollama model, or bring your own Groq/Gemini/Claude/OpenRouter key.</p></div>
@@ -206,7 +206,7 @@ Risk Score 98/100  [<span class="crit">CRITICAL</span>]
     </details>
     <details>
       <summary>Does it send my code anywhere?</summary>
-      <p>Only if you configure a cloud LLM provider (Groq, Gemini, Claude, OpenRouter), and never your whole repo. What a cloud model receives: each finding with up to 4,000 characters of the code around it (and the same again when you ask for a fix). At Deep depth (<code>--deep</code> / <code>--taint</code>), also up to the first 8,000 characters of each high-risk file it reviews. When attacking a website, the business-logic agent sends up to 40 discovered endpoints, and sandboxing a repo without a Dockerfile sends its top-level file list, dependency manifests and the start of its README. With Ollama nothing leaves your machine, and a local setup never falls back to a cloud model.</p>
+      <p>Only if you configure a cloud LLM provider (Groq, Gemini, Claude, OpenRouter), and never your whole repo. What a cloud model receives: each finding with up to 4,000 characters of the code around it (and the same again when you ask for a fix). At Deep depth (<code>--deep</code> / <code>--taint</code>), also up to the first 8,000 characters of each high-risk file it reviews. When attacking a website, the business-logic agent sends up to 40 discovered endpoints, and sandboxing a repo without a Dockerfile sends its top-level file list, dependency manifests and the start of its README. With Ollama nothing leaves your machine, and a local setup never falls back to a cloud model. Separately from any AI, the dependency checks send package names and versions (never code) to OSV and the npm/PyPI registries; set <code>ARGUS_OFFLINE=1</code> to turn that off.</p>
     </details>
     <details>
       <summary>Is active attacking (Phase 2) safe to run?</summary>
