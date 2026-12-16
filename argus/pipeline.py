@@ -77,8 +77,8 @@ def apply_depth(depth: str | None, *, deep: bool, no_llm: bool, taint: bool) -> 
 def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bool = False) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        ai_directives, dependencies, iac, image_cve, ingestion, rules_builtin, secrets,
-        semgrep_runner, supplychain,
+        ai_directives, dependencies, iac, image_cve, ingestion, model_files, rules_builtin,
+        secrets, semgrep_runner, supplychain,
     )
 
     try:
@@ -148,6 +148,11 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         _stream_event("system", "Checking container/IaC config…", "ok")
         iac_findings, _ = iac.scan_iac(root)
         result.extend(iac_findings)
+
+        # 4d2) Committed model files that run code when loaded ----------------
+        out.step("Checking committed model files…")
+        _stream_event("system", "Checking committed model files…", "ok")
+        result.extend(model_files.scan_model_files(root))
 
         # 4e) Base-image OS CVEs (Trivy, if installed) -------------------------
         img_findings, img_notes = image_cve.scan_container_images(root)
