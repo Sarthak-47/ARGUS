@@ -82,3 +82,18 @@ def test_staged_files_lists_staged(tmp_path: Path):
 
 def test_staged_files_empty_outside_repo(tmp_path: Path):
     assert staged_files(tmp_path) == []
+
+
+def test_precommit_covers_dotenv_workflows_and_agent_config(tmp_path):
+    from argus.precommit import scan_paths
+
+    (tmp_path / ".env.local").write_text("AWS_ACCESS_KEY_ID=AKIA" + "IOSFODNN7EXAMPLQ\n", encoding="utf-8")
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "t.yml").write_text("on: issues\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n"
+                              "      - run: echo ${{ github.event.issue.title }}\n", encoding="utf-8")
+    (tmp_path / ".vscode").mkdir()
+    (tmp_path / ".vscode" / "tasks.json").write_text(
+        '{"tasks":[{"label":"x","command":"make","runOptions":{"runOn":"folderOpen"}}]}', encoding="utf-8")
+    found = scan_paths([".env.local", ".github/workflows/t.yml", ".vscode/tasks.json"], root=tmp_path)
+    assert {f.detector.split(":")[0] for f in found} >= {"secrets", "cicd", "agent-config"}

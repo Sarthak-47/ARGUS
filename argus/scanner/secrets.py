@@ -256,6 +256,15 @@ def _mask(s: str) -> str:
     return _HIGH_ENTROPY_TOKEN.sub(repl, s)
 
 
+def should_scan(filename: str) -> bool:
+    """Whether a file is a text file worth a secrets pass. .env.local /
+    .env.production … have no ".env" suffix (Path sees ".local"), so the
+    dotenv family is matched by name."""
+    name_lc = filename.lower()
+    return (Path(name_lc).suffix in _TEXT_EXT or name_lc in _ALWAYS_SCAN
+            or name_lc == ".env" or name_lc.startswith(".env."))
+
+
 def scan_secrets(root: Path) -> list[Finding]:
     """Run the regex + entropy passes across the tree."""
     import os
@@ -264,12 +273,7 @@ def scan_secrets(root: Path) -> list[Finding]:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS]
         for fn in filenames:
-            name_lc = fn.lower()
-            ext = Path(fn).suffix.lower()
-            # .env.local / .env.production / .env.staging … have no ".env"
-            # suffix (Path sees ".local"), so match the dotenv family by name.
-            is_dotenv = name_lc == ".env" or name_lc.startswith(".env.")
-            if ext not in _TEXT_EXT and name_lc not in _ALWAYS_SCAN and not is_dotenv:
+            if not should_scan(fn):
                 continue
             full = Path(dirpath) / fn
             try:

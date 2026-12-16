@@ -318,16 +318,25 @@ def scan_agent_config(root: Path) -> list[Finding]:
                 text = full.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
-            doc = load_jsonc(text)
-            if doc is None:
-                continue
-            lines = text.splitlines()
-            if kind == "tasks":
-                findings += _tasks(rel, lines, doc)
-            elif kind == "mcp":
-                findings += _mcp_servers(rel, lines, doc)
-            elif kind == "claude":
-                findings += _claude_settings(rel, lines, doc) + _mcp_servers(rel, lines, doc)
-            else:
-                findings += _devcontainer(rel, lines, doc)
+            findings += scan_config_text(rel, text)
     return findings
+
+
+def is_config_file(rel: str) -> bool:
+    return _kind(rel.lower(), Path(rel).name.lower()) is not None
+
+
+def scan_config_text(rel: str, text: str) -> list[Finding]:
+    """Check one config file's text; [] if it isn't a file this scanner knows."""
+    kind = _kind(rel.lower(), Path(rel).name.lower())
+    doc = load_jsonc(text) if kind else None
+    if doc is None:
+        return []
+    lines = text.splitlines()
+    if kind == "tasks":
+        return _tasks(rel, lines, doc)
+    if kind == "mcp":
+        return _mcp_servers(rel, lines, doc)
+    if kind == "claude":
+        return _claude_settings(rel, lines, doc) + _mcp_servers(rel, lines, doc)
+    return _devcontainer(rel, lines, doc)

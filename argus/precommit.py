@@ -40,6 +40,8 @@ def scan_paths(paths: list[str], root: Path | None = None) -> list[Finding]:
     Paths may be absolute or repo-relative; missing (e.g. deleted) or oversized
     files are skipped. Findings carry the same signatures as a full scan.
     """
+    from argus.scanner import agent_config as A
+    from argus.scanner import cicd as C
     from argus.scanner import rules_builtin as R
     from argus.scanner import secrets as S
 
@@ -69,8 +71,13 @@ def scan_paths(paths: list[str], root: Path | None = None) -> list[Finding]:
         ext = full.suffix.lower()
 
         file_findings: list[Finding] = []
-        if ext in S._TEXT_EXT or name_lc in S._ALWAYS_SCAN:
+        if S.should_scan(full.name):
             file_findings.extend(S._scan_text(rel, text))
+        if A.is_config_file(rel):
+            file_findings.extend(A.scan_config_text(rel, text))
+        if (rel.startswith(".github/workflows/") and ext in (".yml", ".yaml")) or \
+                name_lc in ("action.yml", "action.yaml"):
+            file_findings.extend(C.analyze_workflow(rel, text))
         if ext in R._TEXT_EXT:
             lang = R._lang_for(full)
             if lang:
