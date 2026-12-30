@@ -9,7 +9,7 @@ Tauri app ships this binary as a resource and calls it directly.
 The CLI's core dependencies are bundled (typer/rich/httpx/jinja2/GitPython/
 PyYAML/etc. — see pyproject.toml's [project.dependencies]), plus the `sandbox`
 extra (`docker>=7.0` — a pure-Python client for a locally-running Docker
-daemon, not the Docker Engine itself) so "Strike the app" against a bare repo
+daemon, not the Docker Engine itself) so attacking a bare repo
 path works out of the box in the desktop app, same as attacking a URL
 directly. The remaining extras (browser/most LLM SDKs) stay out to keep this
 lean — they pull in much heavier native dependencies (Playwright's browser
@@ -30,7 +30,7 @@ REPO_ROOT = os.path.dirname(SPECPATH)  # noqa: F821 — SPECPATH is injected by 
 hidden = collect_submodules("argus")
 
 datas = [
-    (os.path.join(REPO_ROOT, "argus", "report", "templates", "report.html.j2"), "argus/report/templates"),
+    (os.path.join(REPO_ROOT, "argus", "report", "templates", "*"), "argus/report/templates"),
 ] + copy_metadata("argus-panoptes")  # so importlib.metadata.version() resolves
 
 a = Analysis(

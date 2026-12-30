@@ -66,7 +66,7 @@ Repository = "https://github.com/Sarthak-47/ARGUS.git"
 include = ["argus*"]
 
 [tool.setuptools.package-data]
-argus = ["scanner/rules/*.yaml", "report/templates/*.j2"]
+argus = ["scanner/rules/*.yaml", "report/templates/*.j2", "report/templates/*.txt"]
 
 [tool.ruff]
 line-length = 100

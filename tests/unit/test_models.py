@@ -9,7 +9,6 @@ def test_severity_coerce_and_rank():
     assert Severity.coerce("critical") is Severity.CRITICAL
     assert Severity.coerce("BOGUS") is Severity.INFO
     assert Severity.CRITICAL.rank > Severity.HIGH.rank > Severity.LOW.rank
-    assert Severity.CRITICAL.color == "#8B0000"
 
 
 def test_finding_location_prefers_endpoint():

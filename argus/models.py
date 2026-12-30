@@ -35,23 +35,12 @@ class Severity(str, Enum):
         return {"CRITICAL": 40, "HIGH": 20, "MEDIUM": 8, "LOW": 3, "INFO": 0}[self.value]
 
     @property
-    def color(self) -> str:
-        """Hex colour from the 'carved in stone' design system."""
-        return {
-            "CRITICAL": "#8B0000",  # deep crimson
-            "HIGH": "#8B4513",      # burnt sienna
-            "MEDIUM": "#B8860B",    # dark goldenrod
-            "LOW": "#4A4035",       # weathered stone
-            "INFO": "#2A2A3A",      # almost invisible
-        }[self.value]
-
-    @property
     def rich_style(self) -> str:
-        """Closest Rich/ANSI style for terminal output (no green/blue/purple)."""
+        """Style for terminal output, readable on light and dark backgrounds."""
         return {
             "CRITICAL": "bold red",
             "HIGH": "dark_orange3",
-            "MEDIUM": "yellow3",
+            "MEDIUM": "dark_goldenrod",
             "LOW": "grey58",
             "INFO": "grey37",
         }[self.value]
@@ -278,11 +267,6 @@ class ScanResult:
     def risk_band(self) -> str:
         s = self.risk_score
         return "CRITICAL" if s >= 85 else "HIGH" if s >= 70 else "MEDIUM" if s >= 45 else "LOW"
-
-    @property
-    def risk_band_color(self) -> str:
-        s = self.risk_score
-        return "#8B0000" if s >= 70 else "#8B4513" if s >= 45 else "#B8860B"
 
     def sorted_findings(self) -> list[Finding]:
         """Worst severity first, then by priority_score within a severity band

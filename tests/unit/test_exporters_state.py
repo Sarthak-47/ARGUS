@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from argus.models import Finding, ScanResult, Severity
+from argus.report.core_art import core_svg
 from argus.report.exporters import to_html, to_json, to_markdown, to_sarif, to_jira_csv, to_vex, export
 from argus.state import save_result, load_result, load_history, history_path
 
@@ -52,14 +55,15 @@ def test_to_markdown_top_risks_excludes_medium_and_below():
 
 def test_to_html_renders_branding_and_findings():
     html = to_html(_sample())
-    assert "ARGUS" in html
+    assert "Argus" in html
     assert "SQL injection in /users" in html
-    assert "#8B0000" in html  # critical colour present
+    assert "Two findings." in html
+    assert "http" not in html.split("</style>")[0]  # the fonts come with the file
 
 
 def test_to_html_renders_poc_when_present():
     html = to_html(_sample())
-    assert "PROOF OF CONCEPT" in html
+    assert "Try it" in html
     assert "curl -i -X GET" in html
 
 
@@ -78,16 +82,15 @@ def test_to_markdown_renders_compliance_line():
 
 def test_to_html_top_risks_appears_before_full_findings_table():
     html = to_html(_sample())
-    assert "Top Risks" in html
     assert "SQL injection in /users" in html
-    assert html.index("Top Risks") < html.index("Findings —")
+    assert html.index("Fix first") < html.index("<h2>Source code</h2>")
 
 
 def test_to_html_top_risks_excludes_medium_and_below():
     r = ScanResult(target="t", phase="scan")
     r.add(Finding(title="Only a medium issue", severity=Severity.MEDIUM, category="misc"))
     html = to_html(r)
-    assert "Top Risks" not in html
+    assert "Fix first" not in html
 
 
 def test_to_html_top_risks_capped_at_five():
@@ -96,7 +99,38 @@ def test_to_html_top_risks_capped_at_five():
         r.add(Finding(title=f"Critical issue {i}", severity=Severity.CRITICAL,
                        category="misc", file=f"f{i}.py", line=1))
     html = to_html(r)
-    assert html.count("Critical issue") == 5 + 8  # 5 in Top Risks + all 8 in the full table
+    assert html.count("Critical issue") == 5 + 8  # 5 to fix first + all 8 under their layer
+
+
+def test_to_html_says_how_far_each_attack_got():
+    r = ScanResult(target="t", phase="audit")
+    r.add(Finding(title="Traced", severity=Severity.HIGH, detector="sstiprober", confirmed=True,
+                  endpoint="GET /greet", metadata={"source": {"file": "app.py", "line": 88}}))
+    r.add(Finding(title="Proven", severity=Severity.HIGH, detector="ssrfprober:callback", confirmed=True))
+    r.add(Finding(title="Maybe", severity=Severity.LOW, detector="idorhunter"))
+    r.add(Finding(title="Weak hash", severity=Severity.LOW, detector="rule:md5", file="app.py", line=3))
+    html = to_html(r)
+    assert "One attack reached your source code." in html
+    assert "Two attacks got in, one more is suspected and one problem turned up by reading." in html
+    assert "Got in, through to app.py:88." in html
+    assert "Found by SSTIProber" in html
+    assert "1 suspected" in html
+
+
+def test_to_html_empty_result_is_not_called_safe():
+    html = to_html(ScanResult(target="t", phase="scan"))
+    assert "Nothing found." in html
+    assert "That isn’t proof" in html
+    assert "<main>" not in html
+
+
+@pytest.mark.parametrize("layers", range(1, 8))
+def test_core_has_one_slice_per_layer_and_holes_stop_where_proven(layers):
+    svg = core_svg(layers, [])
+    assert svg.count("<g ") == layers
+    assert 'class="ring"' not in svg
+    for depth in range(1, min(layers, 2) + 1):
+        assert core_svg(layers, [depth]).count('class="ring"') == depth
 
 
 def test_to_sarif_is_valid_2_1_0():
@@ -235,7 +269,7 @@ def test_export_pdf_falls_back_to_html_without_weasyprint(tmp_path):
     # a fallback purely by suffix mismatch — assert that contract holds.
     if path.suffix != ".pdf":
         assert path.name == "index.html"
-        assert "ARGUS" in path.read_text(encoding="utf-8")
+        assert "Argus" in path.read_text(encoding="utf-8")
 
 
 def test_state_save_load_roundtrip():

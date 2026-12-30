@@ -3,144 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Argus Report — {{ result.target }}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<title>Argus report: {{ target_name }}</title>
 <style>
-  :root{
-    --obsidian:#08080C; --stone-dark:#0F0F15; --stone-carved:#171720;
-    --relief:#1E1E2A; --goldenrod:#B8860B; --bronze:#CD7F32; --crimson:#8B0000;
-    --sienna:#8B4513; --gold-pale:#D4A853; --parchment:#C4A882; --stone-text:#6B5A45;
-    --ember:#2A1F0E;
+{% include "fonts.j2" %}
+  :root{ --bg:#ff4a1c; --ink:#160603; --mute:#3a0e04; --sheet:#fff3ee; --text:#160603; --soft:#6d3a2c;
+         --rule:#eccabd; --code:#1b0502; --codeink:#ffe3d9; --chip:#ffd9ca; --mark:#8f1c06; color-scheme:light; }
+  @media (prefers-color-scheme:dark){ @media screen{
+    :root{ --bg:#0a0b1f; --ink:#f1f3ff; --mute:#a9aed2; --sheet:#12142f; --text:#f1f3ff; --soft:#a9aed2;
+           --rule:#2c3062; --code:#1d2047; --codeink:#dfe4ff; --chip:#292f6b; --mark:#ff8a63; color-scheme:dark; } } }
+  *{ box-sizing:border-box; margin:0; }
+  body{ background:var(--bg); color:var(--ink); font:16px/1.5 "Argus Text",system-ui,sans-serif;
+        -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  h1,h2,.lg{ font-family:"Argus Display","Argus Text",sans-serif; font-weight:850; letter-spacing:-.03em; line-height:1; text-wrap:balance; }
+  .wrap{ max-width:1180px; margin:0 auto; padding:34px 32px 40px; }
+  header{ display:flex; justify-content:space-between; align-items:center; gap:40px; padding-bottom:34px; }
+  .lg{ font-size:22px; margin-bottom:44px; }
+  h1{ font-size:52px; max-width:13em; }
+  .sum{ font-size:19px; line-height:1.45; font-weight:500; max-width:34em; margin-top:20px; }
+  .to{ font:500 15px/1.5 ui-monospace,Consolas,monospace; color:var(--mute); margin-top:14px; overflow-wrap:anywhere; }
+  .core{ flex:none; width:230px; max-height:360px; margin-right:26px; overflow:visible; }
+  main{ background:var(--sheet); color:var(--text); border-radius:44px 44px 14px 14px; padding:44px 48px 52px; }
+  section + section{ margin-top:52px; }
+  h2{ font-size:28px; }
+  .how{ color:var(--soft); margin-top:6px; }
+  ol{ list-style:none; padding:0; margin-top:16px; }
+  ol li{ display:flex; gap:18px; justify-content:space-between; padding:11px 0; border-top:1px solid var(--rule); }
+  ol a{ color:inherit; font-weight:600; }
+  ol span{ flex:none; color:var(--soft); }
+  article{ border-top:1px solid var(--rule); padding:24px 0 6px; margin-top:20px; }
+  article + article{ margin-top:22px; }
+  h3{ font-size:20px; line-height:1.3; font-weight:700; overflow-wrap:anywhere; }
+  .is{ margin-top:4px; }
+  .is b{ font-weight:700; }
+  .got{ color:var(--mark); font-weight:700; }
+  code,pre{ font-family:ui-monospace,Consolas,"Liberation Mono",monospace; }
+  .is code{ font-size:14px; overflow-wrap:anywhere; }
+  .by{ font-size:14.5px; color:var(--soft); }
+  dl{ display:grid; grid-template-columns:150px minmax(0,1fr); gap:14px 24px; margin-top:16px; }
+  dt{ font-weight:700; }
+  dd{ max-width:46em; overflow-wrap:anywhere; white-space:pre-line; }
+  pre{ background:var(--code); color:var(--codeink); border-radius:12px; padding:13px 16px; font-size:13.5px; line-height:1.55;
+       white-space:pre-wrap; overflow-wrap:anywhere; }
+  footer{ font-size:14.5px; color:var(--mute); font-weight:500; padding:22px 4px 0; }
+  @media screen and (max-width:760px){
+    .wrap{ padding:22px 14px 30px; } header{ display:block; padding-bottom:24px; } .core{ display:block; width:130px; margin:10px 0 0; } .lg{ margin-bottom:26px; }
+    h1{ font-size:36px; } main{ padding:28px 20px 36px; border-radius:28px 28px 12px 12px; } dl{ display:block; } dt{ margin-top:14px; }
   }
-  *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--obsidian); color:var(--parchment);
-        font-family:'Cormorant Garamond',serif; font-size:16px; line-height:1.5; }
-  .wrap{ max-width:1100px; margin:0 auto; padding:48px 32px 96px; }
-  .brand{ display:flex; align-items:center; gap:14px; margin-bottom:8px; }
-  .brand .mark{ color:var(--goldenrod); font-size:26px; }
-  .brand h1{ font-family:'Cinzel',serif; font-weight:700; font-size:22px;
-             letter-spacing:0.28em; color:var(--gold-pale); margin:0; }
-  .target{ font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--stone-text); }
-  .meander{ height:14px; margin:26px 0; opacity:0.55; background-repeat:repeat-x;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='14'%3E%3Cpath d='M1 12 V4 H12 V12 H7 V8 H9 M22 12 V4 H33 V12 H28 V8 H30 M43 12 V4' stroke='%23B8860B' fill='none' stroke-width='1.3'/%3E%3C/svg%3E"); }
-  .summary{ display:flex; align-items:center; gap:48px; border:1px solid var(--relief);
-            background:var(--stone-dark); padding:34px 38px; }
-  .score{ text-align:center; padding-right:42px; border-right:1px solid var(--relief); }
-  .score .num{ font-family:'Cinzel',serif; font-weight:700; font-size:76px; line-height:0.8;
-               color:{{ risk_band_color }}; }
-  .score .lbl{ font-family:'Cinzel',serif; font-size:10px; letter-spacing:0.22em;
-               color:var(--stone-text); margin-bottom:10px; }
-  .score .band{ font-style:italic; color:{{ risk_band_color }}; margin-top:8px; }
-  .counts{ display:flex; gap:40px; flex-wrap:wrap; }
-  .count .dot{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:8px; }
-  .count .n{ font-family:'Cinzel',serif; font-size:34px; font-weight:600; }
-  .count .c-lbl{ font-family:'Cinzel',serif; font-size:10px; letter-spacing:0.18em;
-                 color:var(--stone-text); }
-  .meta{ font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--stone-text);
-         margin:18px 0 8px; }
-  h2{ font-family:'Cinzel',serif; font-size:13px; letter-spacing:0.22em; color:var(--goldenrod);
-      text-transform:uppercase; margin:40px 0 14px; }
-  .finding{ border:1px solid var(--relief); background:var(--stone-dark); margin-bottom:10px; }
-  .f-head{ display:flex; align-items:center; gap:14px; padding:16px 20px; }
-  .sev{ font-family:'Cinzel',serif; font-size:10px; letter-spacing:0.12em; }
-  .sq{ width:9px; height:9px; border-radius:2px; display:inline-block; }
-  .f-title{ font-size:18px; color:var(--parchment); flex:1; }
-  .f-loc{ font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--stone-text); }
-  .f-body{ padding:0 20px 18px; }
-  .f-body .kv{ font-family:'Cinzel',serif; font-size:9px; letter-spacing:0.18em;
-               color:var(--stone-text); margin:14px 0 6px; }
-  pre{ background:var(--obsidian); border:1px solid var(--relief); padding:12px 14px; margin:0;
-       font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--parchment);
-       white-space:pre-wrap; word-break:break-word; line-height:1.5; }
-  .desc{ color:var(--parchment); }
-  .detector{ font-family:'Cinzel',serif; font-size:10px; letter-spacing:0.06em; color:var(--bronze); }
-  footer{ margin-top:48px; font-family:'JetBrains Mono',monospace; font-size:11px;
-          color:var(--stone-text); text-align:center; }
-  table.cb{ border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:12px; }
-  table.cb td{ padding:3px 18px 3px 0; color:var(--parchment); }
-  table.cb td.k{ color:var(--stone-text); }
+  @page{ margin:13mm; }
+  @media print{
+    body{ background:#fff; font-size:10.5pt; } .wrap{ max-width:none; padding:0; }
+    header{ background:var(--bg); border-radius:18px; padding:22px 26px; } .lg{ margin-bottom:24px; }
+    h1{ font-size:27pt; } .sum{ font-size:12pt; } .to{ font-size:9pt; } .core{ width:130px; margin-right:6px; }
+    main{ background:none; border-radius:0; padding:26px 0 0; } section + section{ margin-top:30px; }
+    h2{ font-size:18pt; line-height:1.4; } h3{ font-size:13pt; } .is code,.by{ font-size:9.5pt; }
+    dl{ grid-template-columns:105px minmax(0,1fr); gap:9px 16px; } dd{ max-width:none; } pre{ font-size:8.5pt; padding:9px 12px; }
+    li,pre,dt{ break-inside:avoid; } h2,h3,.is,.by,.how,dt{ break-after:avoid; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-
-  <div class="brand"><span class="mark">◈</span><h1>ARGUS</h1></div>
-  <div class="target">{{ result.target }}</div>
-
-  <div class="meander"></div>
-
-  <div class="summary">
-    <div class="score">
-      <div class="lbl">RISK SCORE</div>
-      <div class="num">{{ risk_score }}</div>
-      <div class="band">{{ risk_band|capitalize }}</div>
+  <header>
+    <div>
+      <p class="lg">Argus</p>
+      <h1>{{ headline }}</h1>
+      <p class="sum">{{ summary }}</p>
+      <p class="to">{{ result.target }}</p>
     </div>
-    <div class="counts">
-      {% for sev in ['CRITICAL','HIGH','MEDIUM','LOW','INFO'] %}
-      <div class="count">
-        <div><span class="dot" style="background:{{ sev_color[sev] }}"></span>
-             <span class="n" style="color:{{ sev_color[sev] }}">{{ counts[sev] }}</span></div>
-        <div class="c-lbl">{{ sev }}</div>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
+    {{ core }}
+  </header>
 
+  {% if layers %}
+  <main>
   {% if top_risks %}
-  <h2>Top Risks</h2>
-  <div class="top-risks">
-    {% for f in top_risks %}
-    <div class="finding">
-      <div class="f-head">
-        <span class="sq" style="background:{{ sev_color[f.severity.value] }}"></span>
-        <span class="sev" style="color:{{ sev_color[f.severity.value] }}">{{ f.severity.value }}</span>
-        <span class="f-title">{{ f.title }}</span>
-        <span class="f-loc">{{ f.location }}</span>
-      </div>
-    </div>
+  <section>
+    <h2>Fix first</h2>
+    <ol>
+      {% for f in top_risks %}<li><a href="#f-{{ f.id }}">{{ f.title }}</a><span>{{ f.severity.value|capitalize }}{% if f.cvss %} {{ f.cvss }}{% endif %}</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% for layer in layers %}
+  <section>
+    <h2>{{ layer.name }}</h2>
+    <p class="how">{{ layer.how }}</p>
+    {% for f in layer.findings %}
+    <article id="f-{{ f.id }}">
+      <h3>{{ f.title }}</h3>
+      <p class="is"><b>{{ f.severity.value|capitalize }}{% if f.cvss %} {{ f.cvss }}{% endif %}.</b> {{ reach(f) }} {% if f.location != "—" %}<code>{{ f.location }}</code>{% endif %}</p>
+      <p class="by">Found by {{ finder(f) }}{% if f.cwe %}, {{ f.cwe }}{% endif %}{% if f.compliance %}, ASVS {{ f.compliance.asvs|replace("ASVS ", "") }}, {{ f.compliance.pci_dss }}{% endif %}</p>
+      <dl>
+        {% if f.metadata.llm_dismissed %}<dt>The AI disagrees</dt><dd>{{ f.metadata.llm_dismiss_reason }} {% if f.metadata.original_severity %}It was {{ f.metadata.original_severity|lower }}. {% endif %}Kept for you to check.</dd>{% endif %}
+        {% if f.metadata.llm_dismissal_refused %}<dt>Kept anyway</dt><dd>The AI wanted to drop this. {{ f.metadata.llm_dismissal_refused_reason }}</dd>{% endif %}
+        {% if f.description %}<dt>What it is</dt><dd>{{ f.description }}</dd>{% endif %}
+        {% if f.evidence %}<dt>Evidence</dt><dd><pre>{{ f.evidence }}</pre></dd>{% endif %}
+        {% if f.exploit %}<dt>How it’s used</dt><dd>{{ f.exploit }}</dd>{% endif %}
+        {% if f.poc and f.poc.curl %}<dt>Try it</dt><dd><pre>{{ f.poc.curl }}</pre></dd>{% endif %}
+        {% if f.fix %}<dt>To fix it</dt><dd>{% if "\n" in f.fix %}<pre>{{ f.fix }}</pre>{% else %}{{ f.fix }}{% endif %}</dd>{% endif %}
+      </dl>
+    </article>
     {% endfor %}
-  </div>
-  {% endif %}
-
-  {% if codebase %}
-  <h2>Codebase</h2>
-  <table class="cb">
-    <tr><td class="k">Primary language</td><td>{{ codebase.primary_language or 'unknown' }}</td></tr>
-    <tr><td class="k">Files / LOC</td><td>{{ codebase.file_count }} files · {{ codebase.total_loc }} lines</td></tr>
-    {% if codebase.frameworks %}<tr><td class="k">Frameworks</td><td>{{ codebase.frameworks|join(', ') }}</td></tr>{% endif %}
-    {% if codebase.high_risk_files %}<tr><td class="k">High-risk files</td><td>{{ codebase.high_risk_files|length }}</td></tr>{% endif %}
-  </table>
-  {% endif %}
-
-  <div class="meander"></div>
-
-  <h2>Findings — {{ findings|length }}</h2>
-  {% for f in findings %}
-  <div class="finding">
-    <div class="f-head">
-      <span class="sq" style="background:{{ sev_color[f.severity.value] }}"></span>
-      <span class="sev" style="color:{{ sev_color[f.severity.value] }}">{{ f.severity.value }}</span>
-      <span class="f-title">{{ f.title }}</span>
-      <span class="f-loc">{{ f.location }}</span>
-    </div>
-    <div class="f-body">
-      <span class="detector">{{ f.detector }}</span>{% if f.cwe %} · <span class="f-loc">{{ f.cwe }}</span>{% endif %}{% if f.compliance %} · <span class="f-loc">{{ f.compliance.asvs }}</span> · <span class="f-loc">{{ f.compliance.pci_dss }}</span>{% endif %}
-      {% if f.metadata.llm_dismissed %}<div class="kv">DISMISSED BY AI{% if f.metadata.original_severity %} — WAS {{ f.metadata.original_severity }}{% endif %}</div><div class="desc">{{ f.metadata.llm_dismiss_reason }} Kept for review; overrule it if the AI was wrong.</div>{% endif %}
-      {% if f.metadata.llm_dismissal_refused %}<div class="kv">AI DISMISSAL REFUSED</div><div class="desc">{{ f.metadata.llm_dismissal_refused_reason }}</div>{% endif %}
-      {% if f.description %}<div class="kv">WHAT IS IT</div><div class="desc">{{ f.description }}</div>{% endif %}
-      {% if f.evidence %}<div class="kv">EVIDENCE</div><pre>{{ f.evidence }}</pre>{% endif %}
-      {% if f.exploit %}<div class="kv">EXPLOIT</div><div class="desc">{{ f.exploit }}</div>{% endif %}
-      {% if f.poc and f.poc.curl %}<div class="kv">PROOF OF CONCEPT</div><pre>{{ f.poc.curl }}</pre>{% endif %}
-      {% if f.fix %}<div class="kv">FIX</div><pre>{{ f.fix }}</pre>{% endif %}
-    </div>
-  </div>
-  {% else %}
-  <p style="color:var(--stone-text); font-style:italic;">No findings — the eye saw nothing amiss.</p>
+  </section>
   {% endfor %}
+  </main>
+  {% endif %}
 
-  <footer>Generated by Argus v{{ version }} · {{ generated }}{% if result.llm_provider %} · LLM: {{ result.llm_provider }}{% endif %}</footer>
+  <footer>Argus {{ version }}, {{ generated }}.{% if codebase %} Read {{ codebase.file_count }} files and {{ codebase.total_loc }} lines{% if codebase.primary_language %}, mostly {{ codebase.primary_language }}{% endif %}{% if codebase.frameworks %} ({{ codebase.frameworks|join(', ') }}){% endif %}.{% endif %}{% if result.llm_provider %} AI: {{ result.llm_provider }}.{% endif %}</footer>
 </div>
 </body>
 </html>

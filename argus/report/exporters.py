@@ -1,7 +1,7 @@
 """Export a ScanResult to HTML, JSON, Markdown, PDF, SARIF, SBOM, or a Jira
 CSV import file.
 
-HTML uses a Jinja2 template carrying the 'carved in stone' Argus branding. JSON is
+HTML uses a Jinja2 template in the same look as the app, with its fonts inside. JSON is
 the raw machine-readable model. Markdown suits GitHub issues/PRs. PDF is best-effort:
 it renders only if an HTML->PDF backend (weasyprint) is installed, otherwise it
 falls back to HTML with a clear note.
@@ -20,8 +20,11 @@ import time
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
-from argus.models import ScanResult, Severity
+from argus.layers import layer_of, layers_for, reach_of, source_of
+from argus.models import Finding, ScanResult, Severity
+from argus.report.core_art import core_svg
 
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -36,25 +39,103 @@ def _env() -> Environment:
 _TOP_RISK_LIMIT = 5
 
 
+_SMALL = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def _count(n: int, one: str, many: str | None = None) -> str:
+    return f"{_SMALL[n] if n < len(_SMALL) else n} {one if n == 1 else many or one + 's'}"
+
+
+def _reach_text(f: Finding) -> str:
+    """How far this one got, in the words the app uses."""
+    reach = reach_of(f)
+    src = source_of(f)
+    if reach == "source" and src:
+        line = f":{src['line']}" if src.get("line") else ""
+        return f"Got in, through to {src['file']}{line}."
+    if reach == "app":
+        return "Got in."
+    return "Suspected." if layer_of(f) == "app" else "Found by reading."
+
+
+def _finder(f: Finding) -> str:
+    """The agent's own name, or the id of the check that read the files."""
+    from argus.llm.orchestrator import AGENT_REGISTRY
+
+    agent = AGENT_REGISTRY.get(f.detector.split(":", 1)[0])
+    return agent.name if agent else f.detector
+
+
+def _headline(result: ScanResult) -> str:
+    reaches = [reach_of(f) for f in result.findings]
+    deep, near = reaches.count("source"), reaches.count("app")
+    if deep:
+        return f"{_count(deep, 'attack')} reached your source code.".capitalize()
+    if near:
+        return f"{_count(near, 'attack')} got into the app.".capitalize()
+    if result.findings:
+        return f"{_count(len(result.findings), 'finding')}.".capitalize()
+    return "Nothing found."
+
+
+def _summary(result: ScanResult) -> str:
+    if not result.findings:
+        return "Nothing turned up in what Argus could check. That isn’t proof there’s nothing there."
+    got = sum(1 for f in result.findings if reach_of(f))
+    suspected = sum(1 for f in result.findings if not reach_of(f) and layer_of(f) == "app")
+    read = len(result.findings) - got - suspected
+    parts = [text for n, text in (
+        (got, f"{_count(got, 'attack')} got in"),
+        (suspected, f"{_count(suspected, 'more is', 'more are') if got else _count(suspected, 'is', 'are')} suspected"),
+        (read, f"{_count(read, 'problem')} turned up by reading"),
+    ) if n]
+    said = ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
+    return f"{said[0].upper()}{said[1:]}. Risk {result.risk_score} of 100, {result.risk_band.lower()}."
+
+
+def _layer_sections(result: ScanResult, findings: list[Finding]) -> list[dict]:
+    """Findings under the layer they sit in, top down, layers with none included."""
+    out = []
+    for layer in layers_for(result):
+        items = [f for f in findings if layer_of(f) == layer["id"]]
+        got = sum(1 for f in items if reach_of(f))
+        if not items:
+            how = "Attacks came through here. Nothing else was found." if layer["reached"] else "Nothing found."
+        elif layer["id"] == "app":
+            how = ", ".join(t for n, t in ((got, f"{got} got in"), (len(items) - got, f"{len(items) - got} suspected")) if n)
+        else:
+            how = f"{len(items)} problem{'s' if len(items) != 1 else ''}"
+        out.append({"name": layer["name"], "how": how, "findings": items})
+    return out
+
+
+def _core(result: ScanResult) -> Markup:
+    ids = [layer["id"] for layer in layers_for(result)]
+    depth = {"app": 1, "source": 2}
+    holes = [depth[r] for r in map(reach_of, result.findings) if r] if "app" in ids else []
+    return Markup(core_svg(len(ids) or 1, holes))  # noqa: S704 - built from numbers only
+
+
 def _ctx(result: ScanResult) -> dict:
     sorted_findings = result.sorted_findings()
     # Leads the report before the full findings table — a reader should see
     # the handful of things that actually matter without scrolling past
     # every LOW/INFO finding first. Empty when there's nothing CRITICAL/HIGH:
     # a clean-ish scan's risk score already says everything an exec summary
-    # needs to, and an empty "Top Risks" section would just be noise.
+    # needs to, and an empty "Fix first" section would just be noise.
     top_risks = [f for f in sorted_findings if f.severity.value in ("CRITICAL", "HIGH")][:_TOP_RISK_LIMIT]
     return {
         "result": result,
-        "findings": sorted_findings,
+        "target_name": Path(result.target.rstrip("/\\")).name or result.target,
+        "headline": _headline(result),
+        "summary": _summary(result),
+        "core": _core(result),
+        "layers": _layer_sections(result, sorted_findings),
+        "reach": _reach_text,
+        "finder": _finder,
         "top_risks": top_risks,
-        "counts": result.counts(),
-        "risk_score": result.risk_score,
-        "risk_band": result.risk_band,
-        "risk_band_color": result.risk_band_color,
         "codebase": result.codebase_map,
         "generated": time.strftime("%Y-%m-%d %H:%M"),
-        "sev_color": {s.value: s.color for s in Severity},
         "version": __import__("argus").__version__,
     }
 
