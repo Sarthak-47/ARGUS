@@ -349,7 +349,7 @@ export function step(l: Live, e: EngineEvent, at: number): Live {
     case "agent-finish": {
       const r: AgentRun = mapAgent(e.agent, { status: e.status ?? "complete", requests: e.requests ?? 0, findings: e.findings ?? 0, seconds: e.seconds ?? 0, notes: e.notes });
       const who = shortAgent(e.agent), hits = l.agents.find((a) => a.name === e.agent)?.hits.length ?? 0;
-      const text = r.status === "error" ? `${who} failed: ${r.note}` : e.agent === "ReconBot" ? `Recon mapped ${count(e.addresses ?? 0, "address", "addresses")}` : r.status === "skipped" ? `${who} sat out` : hits ? "" : e.agent === "CrawlerBot" ? "CrawlerBot followed every link" : `${who} found nothing`;
+      const text = r.status === "error" ? `${who} failed: ${r.note}` : e.agent === "ReconBot" ? `Recon mapped ${count(e.addresses ?? 0, "address", "addresses")}` : r.status === "skipped" ? `${who} sat out` : hits ? "" : `${who} found nothing`;
       return { ...l, agents: agent((a) => ({ ...a, state: r.status === "error" ? "failed" : r.status === "skipped" ? "skipped" : "done", requests: r.requests, note: r.note })), feed: text ? say(text) : l.feed };
     }
     case "done": return { ...l, stage: "finishing", layers: toLayers(), feed: say("Writing the report") };
@@ -374,7 +374,7 @@ export function pastAttack(r: Report): Live | null {
   const weight = (a: LiveAgent) => { const b = bestHit(a); return b?.reach ? 2 : b ? 1 : 0; };
   const feed = agents.filter((a) => a.state !== "skipped").sort((a, b) => weight(a) - weight(b)).map((a): FeedLine => {
     const b = bestHit(a), who = shortAgent(a.name);
-    return { at: -1, strong: !!b?.reach, text: b ? (b.reach ? `${who} got in: ${b.title}` : `${who} suspects ${b.title}`) : who === "CrawlerBot" ? "CrawlerBot followed every link" : `${who} found nothing` };
+    return { at: -1, strong: !!b?.reach, text: b ? (b.reach ? `${who} got in: ${b.title}` : `${who} suspects ${b.title}`) : `${who} found nothing` };
   });
   return {
     startedAt: 0, target: r.target, mode: r.phase === "attack" ? "attacking" : "both", stage: "finishing", layers: r.layers, now: null, doing: "", found, weighed: null,

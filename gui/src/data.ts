@@ -41,14 +41,14 @@ export const OPTIONAL_AGENT = "DomXSSHunter";
 
 export const ROLE: Record<string, string> = {
   ReconBot: "Maps every route first",
-  CrawlerBot: "Follows every link",
+  CrawlerBot: "Files left behind",
   Fuzzer: "Throws odd values in",
   Injector: "SQL and shell commands",
   SSTIProber: "Template injection",
   XSSHunter: "Injected scripts",
   DomXSSHunter: "XSS in a real browser",
   SSRFProber: "Internal requests",
-  FileAttacker: "Uploads and file paths",
+  FileAttacker: "Files it shouldn’t read",
   AuthBreaker: "Logins and tokens",
   IDORHunter: "Other people’s records",
   AuthzTester: "Other people’s actions",
