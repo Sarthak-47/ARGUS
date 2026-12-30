@@ -257,7 +257,7 @@ def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool =
         out.warn("No LLM provider available — keeping raw deterministic findings.")
         return
     result.llm_provider = f"{provider.name}:{provider.model}"
-    out.step(f"LLM reasoning via [yellow3]{provider.name}[/] ({provider.model})…")
+    out.step(f"LLM reasoning via [bold]{provider.name}[/] ({provider.model})…")
 
     if result.findings:
         with out.progress() as prog:
@@ -341,16 +341,16 @@ def run_scan(
     result.findings, suppressed_count = apply_suppressions(target, result.findings)
     if suppressed_count:
         out.info(f"{suppressed_count} finding(s) suppressed (ignored) — "
-                  f"run [wheat1]argus suppressions {target}[/] to review.")
+                  f"run [bold]argus suppressions {target}[/] to review.")
 
     # --write-baseline snapshots the *whole* current finding set as accepted and
     # exits — it's an adoption one-shot, not a scan you gate on.
     if write_baseline:
         from argus.baseline import write_baseline as _write_baseline
         count = _write_baseline(Path(write_baseline).expanduser(), result.findings)
-        out.success(f"Baseline written → [wheat1]{write_baseline}[/] "
+        out.success(f"Baseline written → [bold]{write_baseline}[/] "
                     f"({count} finding signature(s) recorded as accepted).")
-        out.info("Future scans with [wheat1]--baseline[/] this file will report only new findings.")
+        out.info("Future scans with [bold]--baseline[/] this file will report only new findings.")
         return result
 
     if baseline:
@@ -371,7 +371,7 @@ def run_scan(
         _export(result, export_format, None)
 
     out.console.print()
-    out.info("Run [wheat1]argus attack --url <running-app>[/] to actively exploit these findings.")
+    out.info("Run [bold]argus attack --url <running-app>[/] to actively exploit these findings.")
 
     # CI gating (policy / --fail-on). Skipped when ``gate`` is False — e.g.
     # `argus audit` runs a scan as its Phase 1 but shouldn't abort the whole
@@ -501,7 +501,7 @@ def _filter_to_baseline(baseline_path: str, result: ScanResult) -> None:
     path = Path(baseline_path).expanduser()
     if not path.is_file():
         out.warn(f"Baseline file not found ({path}) — reporting all findings. "
-                 f"Create one with [wheat1]--write-baseline {baseline_path}[/].")
+                 f"Create one with [bold]--write-baseline {baseline_path}[/].")
         return
     baseline = load_baseline(path)
     before = len(result.findings)
@@ -553,7 +553,7 @@ def _maybe_gate_on_policy(target: str, result: ScanResult, policy_path: str | No
 
     outcome = evaluate(pol, result.findings)
     out.console.print()
-    out.info(f"Policy [wheat1]{resolved.name}[/]: "
+    out.info(f"Policy [bold]{resolved.name}[/]: "
              f"{len(outcome.failing)} fail · {len(outcome.warning)} warn · {len(outcome.ignored)} ignore")
     if outcome.should_fail:
         out.error(f"{len(outcome.failing)} finding(s) violate the fail policy:")
@@ -625,7 +625,7 @@ def _export(result: ScanResult, fmt: str, output: str | None) -> Path:
             "PDF generation needs weasyprint (pip install weasyprint) — "
             "wrote an HTML report instead."
         )
-    out.success(f"Report written → [wheat1]{path}[/]")
+    out.success(f"Report written → [bold]{path}[/]")
     return path
 
 
@@ -634,7 +634,7 @@ def export_last(fmt: str = "html", output: str | None = None) -> None:
 
     result = load_result()
     if result is None:
-        out.error("No previous scan found. Run [wheat1]argus scan <target>[/] first.")
+        out.error("No previous scan found. Run [bold]argus scan <target>[/] first.")
         raise typer.Exit(code=1)
     _export(result, fmt, output)
 
@@ -751,7 +751,7 @@ def run_attack(
         out.error(
             f"{target!r} looks like a git remote, not a running app or a local checkout — "
             "Phase 2 sends real HTTP requests and needs something to send them at. Use "
-            "[wheat1]--url http://your-running-app[/] for an already-running instance, or "
+            "[bold]--url http://your-running-app[/] for an already-running instance, or "
             "point Phase 2 at a local path to a cloned copy of the repo."
         )
         _stream_event(
@@ -790,7 +790,7 @@ def run_attack(
             out.warn("Attacking a repo requires spinning it up in a sandbox.")
             out.info(availability_note())
             out.info("For now, start the app yourself and run: "
-                     "[wheat1]argus attack --url http://localhost:PORT[/]")
+                     "[bold]argus attack --url http://localhost:PORT[/]")
             _stream_event(
                 "system",
                 "Phase 2 needs Docker to sandbox the target automatically, and Docker isn't "
@@ -808,7 +808,7 @@ def run_attack(
             out.error(str(exc))
             _stream_event("system", f"Sandbox failed to start: {exc}", "crit")
             raise typer.Exit(code=1)
-        out.success(f"Sandbox reachable at [wheat1]{base_url}[/]")
+        out.success(f"Sandbox reachable at [bold]{base_url}[/]")
         _stream_event("system", f"Sandbox reachable at {base_url}", "ok")
 
     from argus.authorization import confirm_authorization
@@ -842,10 +842,10 @@ def run_attack(
         # raw HTTP agents ignore it entirely.
         provider = _ensure_provider()
         if provider is not None:
-            out.info(f"LLM provider available: [yellow3]{provider.name}[/] ({provider.model}) — "
+            out.info(f"LLM provider available: [bold]{provider.name}[/] ({provider.model}) — "
                      "business-logic reasoning enabled.")
 
-        out.step(f"Target: [wheat1]{base_url}[/]")
+        out.step(f"Target: [bold]{base_url}[/]")
         out.step("Deploying agents… (ReconBot first)")
 
         # With the code at hand, a proven attack can be traced to the line that
@@ -918,7 +918,7 @@ def run_attack(
             out.error(f"Authentication failed — aborting attack: {exc}")
             raise typer.Exit(code=1)
         if request_log_path:
-            out.success(f"Request log written → [wheat1]{request_log_path}[/]")
+            out.success(f"Request log written → [bold]{request_log_path}[/]")
         if surface_key:
             save_surface(surface_key, endpoints)
 
@@ -945,7 +945,7 @@ def run_attack(
             result._seen = {f.dedup_key(): f for f in result.findings}
             if suppressed_count:
                 out.info(f"{suppressed_count} finding(s) suppressed (ignored) — "
-                          f"run [wheat1]argus suppressions {surface_key}[/] to review.")
+                          f"run [bold]argus suppressions {surface_key}[/] to review.")
 
         # Exploit chaining: surface compound attack paths from the confirmed set.
         from argus.chains import detect_chains
@@ -989,13 +989,13 @@ def _merge_scan(result: ScanResult, scan: ScanResult) -> None:
 def _attack_summary(reports) -> None:
     from rich.table import Table
 
-    table = Table(show_header=True, header_style="bold yellow3", border_style="grey30")
+    table = Table(show_header=True, header_style="bold #ff5a2a", border_style="grey30")
     table.add_column("AGENT", style="dark_orange3")
     table.add_column("STATUS")
     table.add_column("REQUESTS", justify="right")
     table.add_column("FINDINGS", justify="right")
     for r in reports:
-        style = "bold red" if r.status == "error" else "yellow3"
+        style = "bold red" if r.status == "error" else "dark_goldenrod"
         table.add_row(r.agent, f"[{style}]{r.status}[/]", str(r.requests_sent), str(r.findings))
     out.console.print(table)
 
@@ -1021,7 +1021,7 @@ def run_audit(target: str, fix: bool = False, agents: str | None = None,
     # directly and never needs Docker at all. Only a bare repo path needs the
     # sandbox, so only gate *that* case on docker_available(); otherwise this
     # outer check blocked Phase 2 even when nothing here required Docker,
-    # which is exactly what made "Strike the app" against a URL silently do
+    # which is exactly what made an attack on a URL silently do
     # nothing in the desktop app (no event ever streamed to explain why).
     #
     # Excludes a `.git`/`git@`/`ssh://` remote — that's a clone target for
@@ -1040,7 +1040,7 @@ def run_audit(target: str, fix: bool = False, agents: str | None = None,
     else:
         out.info("Phase 1 complete. Phase 2 needs Docker to sandbox the target automatically — "
                  "point Argus at a running instance instead:")
-        out.info("[wheat1]argus attack --url http://localhost:PORT[/]")
+        out.info("[bold]argus attack --url http://localhost:PORT[/]")
         _stream_event(
             "system",
             "Phase 2 skipped — it needs Docker to sandbox a repo target automatically, and "
@@ -1084,7 +1084,7 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
         if not github_auth_available():
             out.error(
                 "No GitHub authentication found — --pr needs the `gh` CLI logged in "
-                "([wheat1]gh auth login[/]) or a GH_TOKEN/GITHUB_TOKEN environment variable."
+                "([bold]gh auth login[/]) or a GH_TOKEN/GITHUB_TOKEN environment variable."
             )
             raise typer.Exit(code=1)
         try:
@@ -1103,7 +1103,7 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
     provider = get_provider(settings)
     if provider is None:
         out.error("No LLM provider configured — fix generation needs one "
-                  "(run [wheat1]argus setup[/] or [wheat1]argus config --provider ...[/]).")
+                  "(run [bold]argus setup[/] or [bold]argus config --provider ...[/]).")
         raise typer.Exit(code=1)
 
     # Re-ingest for a root to read/patch: _do_scan already deleted a remote clone.
@@ -1118,11 +1118,11 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
             out.error(
                 "--apply only supports local paths today — a remote clone has nowhere "
                 "persistent to write to. Clone the repo locally and run "
-                "[wheat1]argus fix <local-path> --apply[/]."
+                "[bold]argus fix <local-path> --apply[/]."
             )
             raise typer.Exit(code=1)
 
-        out.step(f"Generating fixes via [yellow3]{provider.name}[/] ({provider.model})…")
+        out.step(f"Generating fixes via [bold]{provider.name}[/] ({provider.model})…")
         with out.progress() as prog:
             task = prog.add_task("generating fixes", total=len(fixable[:20]) or 1)
 
@@ -1167,8 +1167,8 @@ def _reverify_fixes(target: str, original_findings: list[Finding], written) -> N
     fresh = _do_scan(target, deep=False, depth=None, no_llm=True)
     fresh_signatures = {finding_signature(f) for f in fresh.findings}
 
-    table = Table(show_header=True, header_style="bold yellow3", border_style="grey30")
-    table.add_column("FILE", style="wheat1")
+    table = Table(show_header=True, header_style="bold #ff5a2a", border_style="grey30")
+    table.add_column("FILE", style="default")
     table.add_column("FINDING")
     table.add_column("STATUS")
     for fx in written:
@@ -1198,6 +1198,6 @@ def _open_fix_pr(repo, root: Path, written) -> None:
 
     result = open_pull_request(root, branch, base, written)
     if result.url:
-        out.success(f"Opened pull request: [wheat1]{result.url}[/]")
+        out.success(f"Opened pull request: [bold]{result.url}[/]")
     else:
         out.warn(result.note)

@@ -38,9 +38,9 @@ def run_surface(target: str | None, fmt: str) -> None:
 
     from rich.table import Table
 
-    table = Table(show_header=True, header_style="bold yellow3", border_style="grey30")
+    table = Table(show_header=True, header_style="bold #ff5a2a", border_style="grey30")
     table.add_column("METHOD")
-    table.add_column("URL", style="wheat1")
+    table.add_column("URL", style="default")
     table.add_column("PARAMS")
     table.add_column("STATUS", justify="right")
     for ep in endpoints:

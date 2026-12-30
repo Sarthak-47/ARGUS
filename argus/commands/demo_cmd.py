@@ -20,7 +20,7 @@ def run_demo(attack: bool = True) -> None:
     out.banner()
     out.console.print()
     out.console.print(
-        "[wheat1]Argus demo[/] — scanning and attacking a [italic]bundled, "
+        "[bold]Argus demo[/] — scanning and attacking a [italic]bundled, "
         "intentionally-vulnerable[/] app. Nothing external is touched."
     )
 
@@ -42,7 +42,7 @@ def run_demo(attack: bool = True) -> None:
             out.console.print()
             server = DemoServer().start()
             try:
-                out.info(f"Bundled target running at [wheat1]{server.url}[/]")
+                out.info(f"Bundled target running at [bold]{server.url}[/]")
                 # This is Argus's own bundled, throwaway local demo target —
                 # authorization is definitionally not in question, so the
                 # interactive confirmation gate (SECURITY.md's authorized-use
@@ -56,5 +56,5 @@ def run_demo(attack: bool = True) -> None:
     out.console.print()
     out.rule("DEMO COMPLETE")
     out.success("That was Argus against its own bundled vulnerable app.")
-    out.info("Point it at real code next: [wheat1]argus scan <repo-url-or-path>[/]")
-    out.info("Or attack a running app: [wheat1]argus attack --url http://localhost:3000[/]")
+    out.info("Point it at real code next: [bold]argus scan <repo-url-or-path>[/]")
+    out.info("Or attack a running app: [bold]argus attack --url http://localhost:3000[/]")

@@ -183,7 +183,7 @@ def precommit(
         out.console.print()
         out.error(
             f"{len(blocking)} finding(s) at/above {fail_on.upper()} — commit blocked. "
-            f"Fix them, or bypass with [wheat1]git commit --no-verify[/] (not recommended)."
+            f"Fix them, or bypass with [bold]git commit --no-verify[/] (not recommended)."
         )
         raise typer.Exit(1)
 
@@ -402,7 +402,7 @@ def benchmark(
         from pathlib import Path
 
         Path(output).write_text(text, encoding="utf-8")
-        out.success(f"Report written → [wheat1]{output}[/]")
+        out.success(f"Report written → [bold]{output}[/]")
     else:
         out.console.print(text)
 

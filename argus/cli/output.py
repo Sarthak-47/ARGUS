@@ -1,8 +1,8 @@
 """Rich-based terminal output: banner, severity tables, risk panels, progress.
 
-Keeps all presentation in one place so commands stay focused on logic. The palette
-sticks to the 'carved in stone' system — goldenrod/bronze/parchment, crimson/sienna
-for severity — and deliberately avoids green/blue/purple.
+Keeps all presentation in one place so commands stay focused on logic. One accent,
+the app's vermilion. Everything you read is the terminal's own text colour, so it
+works on a light background as well as a dark one.
 """
 
 from __future__ import annotations
@@ -36,54 +36,52 @@ for _stream in (sys.stdout, sys.stderr):
 
 console = Console()
 
-# Reusable styles aligned to the design palette.
-GOLD = "yellow3"
-GOLD_PALE = "light_goldenrod2"
-BRONZE = "dark_orange3"
-PARCHMENT = "wheat1"
-STONE = "grey46"
-CRIMSON = "bold red"
+ACCENT = "#ff5a2a"
+WARN = "dark_orange3"
+TEXT = "default"
+QUIET = "grey50"
+BAD = "bold red"
 
 
 def banner() -> None:
     """Print the Argus wordmark."""
-    eye = Text("◈", style=f"bold {GOLD}")
-    name = Text(" ARGUS", style=f"bold {GOLD_PALE}")
-    tag = Text("  ·  the hundred-eyed security auditor", style=f"italic {STONE}")
+    eye = Text("◈", style=f"bold {ACCENT}")
+    name = Text(" ARGUS", style=f"bold {TEXT}")
+    tag = Text("  ·  see how far an attack gets", style=f"italic {QUIET}")
     console.print(Text.assemble(eye, name, tag))
 
 
 def rule(label: str = "") -> None:
-    console.rule(Text(label, style=GOLD) if label else "", style="grey30")
+    console.rule(Text(label, style=ACCENT) if label else "", style="grey30")
 
 
 def info(msg: str) -> None:
-    console.print(f"[{STONE}]›[/] {msg}")
+    console.print(f"[{QUIET}]›[/] {msg}")
 
 
 def success(msg: str) -> None:
-    console.print(f"[{GOLD}]✓[/] {msg}")
+    console.print(f"[{ACCENT}]✓[/] {msg}")
 
 
 def warn(msg: str) -> None:
-    console.print(f"[{BRONZE}]![/] {msg}")
+    console.print(f"[{WARN}]![/] {msg}")
 
 
 def error(msg: str) -> None:
-    console.print(f"[{CRIMSON}]✗[/] {msg}")
+    console.print(f"[{BAD}]✗[/] {msg}")
 
 
 def step(msg: str) -> None:
-    console.print(f"  [{BRONZE}]▸[/] [{PARCHMENT}]{msg}[/]")
+    console.print(f"  [{WARN}]▸[/] [{TEXT}]{msg}[/]")
 
 
 @contextmanager
 def progress(description: str = "working"):
-    """A bronze-tinted progress context for long-running work."""
+    """A progress bar for long-running work."""
     prog = Progress(
-        SpinnerColumn(style=BRONZE),
+        SpinnerColumn(style=WARN),
         TextColumn("[progress.description]{task.description}"),
-        BarColumn(complete_style=BRONZE, finished_style=GOLD),
+        BarColumn(complete_style=WARN, finished_style=ACCENT),
         TextColumn("{task.completed}/{task.total}"),
         TimeElapsedColumn(),
         console=console,
@@ -104,13 +102,13 @@ def risk_panel(result: ScanResult) -> None:
     score = result.risk_score
     band = result.risk_band
     band_style = (
-        "bold red" if score >= 70 else "dark_orange3" if score >= 45 else "yellow3"
+        "bold red" if score >= 70 else "dark_orange3" if score >= 45 else "dark_goldenrod"
     )
 
     header = Text.assemble(
-        ("Risk Score  ", f"bold {STONE}"),
+        ("Risk Score  ", f"bold {QUIET}"),
         (f"{score}", f"bold {band_style}"),
-        ("/100  ", STONE),
+        ("/100  ", QUIET),
         (f"[{band}]", band_style),
     )
 
@@ -120,7 +118,7 @@ def risk_panel(result: ScanResult) -> None:
     table.add_column(justify="right", width=5)
     for sev in Severity:
         n = counts[sev.value]
-        style = sev.rich_style if n else STONE
+        style = sev.rich_style if n else QUIET
         table.add_row(
             severity_dot(sev),
             Text(sev.value, style=style),
@@ -142,22 +140,21 @@ def findings_table(result: ScanResult, limit: int | None = None) -> None:
 
     table = Table(
         show_header=True,
-        header_style=f"bold {GOLD}",
+        header_style=f"bold {ACCENT}",
         border_style="grey30",
         expand=True,
-        row_styles=["", "on grey7"],
     )
     table.add_column("", width=1)
     table.add_column("SEVERITY", width=9)
     table.add_column("FINDING", ratio=3)
-    table.add_column("LOCATION", ratio=2, style=STONE)
-    table.add_column("DETECTOR", width=14, style=BRONZE)
+    table.add_column("LOCATION", ratio=2, style=QUIET)
+    table.add_column("DETECTOR", width=14, style=WARN)
 
     for f in findings:
         table.add_row(
             severity_dot(f.severity),
             Text(f.severity.value, style=f.severity.rich_style),
-            Text(f.title, style=PARCHMENT),
+            Text(f.title, style=TEXT),
             f.location,
             f.detector,
         )
@@ -169,19 +166,18 @@ def batch_summary_table(rows: list[tuple[str, str, str, int]]) -> None:
     "ERROR", score-or-error-message, finding count)."""
     table = Table(
         show_header=True,
-        header_style=f"bold {GOLD}",
+        header_style=f"bold {ACCENT}",
         border_style="grey30",
         expand=True,
-        row_styles=["", "on grey7"],
     )
-    table.add_column("TARGET", ratio=3, style=PARCHMENT)
+    table.add_column("TARGET", ratio=3, style=TEXT)
     table.add_column("BAND", width=10)
-    table.add_column("SCORE / ERROR", ratio=2, style=STONE)
+    table.add_column("SCORE / ERROR", ratio=2, style=QUIET)
     table.add_column("FINDINGS", width=9, justify="right")
 
     band_style = {
-        "CRITICAL": "bold red", "HIGH": "dark_orange3", "MEDIUM": "yellow3",
-        "LOW": "grey58", "ERROR": CRIMSON,
+        "CRITICAL": "bold red", "HIGH": "dark_orange3", "MEDIUM": "dark_goldenrod",
+        "LOW": "grey58", "ERROR": BAD,
     }
     for target, band, score_or_error, count in rows:
         table.add_row(
@@ -199,7 +195,7 @@ def codebase_summary(result: ScanResult) -> None:
     if not cm:
         return
     langs = ", ".join(f"{k} ({v})" for k, v in sorted(cm.languages.items(), key=lambda x: -x[1])[:5])
-    step(f"Language: [{PARCHMENT}]{cm.primary_language or 'unknown'}[/]   "
+    step(f"Language: [{TEXT}]{cm.primary_language or 'unknown'}[/]   "
          f"Files: {cm.file_count}   LOC: {cm.total_loc}")
     if cm.frameworks:
         step(f"Frameworks: {', '.join(cm.frameworks)}")

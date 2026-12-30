@@ -23,9 +23,9 @@ def run_history(target: str | None, limit: int, fmt: str) -> None:
 
     from rich.table import Table
 
-    table = Table(show_header=True, header_style="bold yellow3", border_style="grey30")
+    table = Table(show_header=True, header_style="bold #ff5a2a", border_style="grey30")
     table.add_column("WHEN")
-    table.add_column("TARGET", style="wheat1")
+    table.add_column("TARGET", style="default")
     table.add_column("PHASE")
     table.add_column("RISK", justify="right")
     table.add_column("BAND")

@@ -221,7 +221,7 @@ def test_run_attack_treats_url_shaped_target_as_already_running(monkeypatch):
     # `target`, with no separate "already running" field. A URL-shaped target
     # must be attacked directly, and must never require Docker: this used to
     # unconditionally hit the "needs Docker" gate for a URL too, which is what
-    # made "Strike the app" against an already-running app silently do nothing
+    # made attacking an already-running app silently do nothing
     # in the desktop app whenever Docker wasn't installed/running.
     monkeypatch.setattr("argus.sandbox.docker_manager.docker_available", lambda: False)
     sandbox_started = []

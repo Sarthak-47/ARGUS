@@ -87,14 +87,14 @@ def run_status(fmt: str) -> None:
     out.rule("STATUS")
     if payload["resolved_provider"]:
         reach = "reachable" if payload["available"] else "configured but unreachable"
-        out.success(f"Provider: [yellow3]{payload['resolved_provider']}[/] "
+        out.success(f"Provider: [bold]{payload['resolved_provider']}[/] "
                      f"({payload['model']}) — {reach}")
     else:
         out.warn("No LLM provider configured — Argus runs in raw-scan-only mode.")
 
     gpu = payload["gpu"]
     if gpu["detected"]:
-        out.info(f"GPU: [wheat1]{gpu['name']}[/] ({gpu['vram_gb']} GB) — "
+        out.info(f"GPU: [bold]{gpu['name']}[/] ({gpu['vram_gb']} GB) — "
                   f"recommended local model: {payload['recommended_model']}")
     else:
         out.info("No GPU detected.")

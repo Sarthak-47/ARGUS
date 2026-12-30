@@ -138,7 +138,7 @@ def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False) -> l
             continue
 
         out.console.print()
-        out.step(f"Fix for [wheat1]{fx.file}[/]: {fx.explanation}")
+        out.step(f"Fix for [bold]{fx.file}[/]: {fx.explanation}")
         out.console.print(fx.diff)
         if fx.regenerate_prompt:
             out.console.print()

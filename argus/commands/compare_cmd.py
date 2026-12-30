@@ -52,8 +52,8 @@ def run_compare(fmt: str) -> None:
     out.banner()
     out.rule("COMPARE")
     if result.old_target != result.new_target:
-        out.warn(f"Comparing different targets: [wheat1]{result.old_target}[/] -> "
-                 f"[wheat1]{result.new_target}[/] — results may not be meaningful.")
+        out.warn(f"Comparing different targets: [bold]{result.old_target}[/] -> "
+                 f"[bold]{result.new_target}[/] — results may not be meaningful.")
 
     from rich.table import Table
 

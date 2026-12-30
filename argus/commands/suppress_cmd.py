@@ -15,7 +15,7 @@ def run_suppress(search: str, status: str, reason: str, target: str | None) -> N
     result = load_result()
     effective_target = target or (result.target if result else None)
     if effective_target is None:
-        out.error("No previous scan found. Run [wheat1]argus scan <target>[/] first, or pass --target.")
+        out.error("No previous scan found. Run [bold]argus scan <target>[/] first, or pass --target.")
         raise typer.Exit(code=1)
 
     exact = next((f for f in result.findings if f.id == search), None) if result else None
@@ -39,7 +39,7 @@ def run_suppress(search: str, status: str, reason: str, target: str | None) -> N
         return
 
     if result is None:
-        out.error("No previous scan found. Run [wheat1]argus scan <target>[/] first.")
+        out.error("No previous scan found. Run [bold]argus scan <target>[/] first.")
         raise typer.Exit(code=1)
 
     matches = [exact] if exact else [f for f in result.findings if search.lower() in f.title.lower()]
@@ -56,7 +56,7 @@ def run_suppress(search: str, status: str, reason: str, target: str | None) -> N
     if effective_target == result.target:
         matches[0].metadata["lifecycle_status"] = status
         update_last(result)
-    out.success(f"Marked '{matches[0].title}' as [yellow3]{status}[/]"
+    out.success(f"Marked '{matches[0].title}' as [bold]{status}[/]"
                  + (f" — {reason}" if reason else "") + ".")
 
 
@@ -84,7 +84,7 @@ def run_suppressions(target: str | None, fmt: str) -> None:
 
     from rich.table import Table
 
-    table = Table(show_header=True, header_style="bold yellow3", border_style="grey30")
+    table = Table(show_header=True, header_style="bold #ff5a2a", border_style="grey30")
     table.add_column("STATUS")
     table.add_column("FINDING")
     table.add_column("LOCATION")
