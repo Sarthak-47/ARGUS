@@ -4,3 +4,6 @@
 *.jpg binary
 *.gif binary
 *.pdf binary
+*.woff2 binary
+# built by `npm run build:site` in gui/
+website/assets/core.js linguist-generated -diff
