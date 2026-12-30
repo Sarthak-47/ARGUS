@@ -142,8 +142,13 @@ class Finding:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        from argus.layers import layer_of, reach_of
+
         d["severity"] = self.severity.value
         d["compliance"] = self.compliance
+        # Where it sits, and how far a proven attack got (None = only read).
+        d["layer"] = layer_of(self)
+        d["reach"] = reach_of(self)
         return d
 
 
@@ -195,6 +200,10 @@ class ScanResult:
     # scan time (argus/sbom.py) and persisted here so `argus report --format
     # sbom` can export it later without needing the scanned repo on disk.
     sbom_components: list[dict] = field(default_factory=list)
+    # The places this target has and how much of each was read (argus/layers.py).
+    layers: list[dict] = field(default_factory=list)
+    # One entry per attack agent that ran: requests, findings, status, seconds.
+    agents: list[dict] = field(default_factory=list)
     _seen: dict[tuple, Finding] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     # ----- aggregation helpers -----
@@ -282,6 +291,8 @@ class ScanResult:
         return sorted(self.findings, key=lambda f: (-f.severity.rank, -f.priority_score, f.title))
 
     def to_dict(self) -> dict[str, Any]:
+        from argus.layers import layers_for
+
         return {
             "target": self.target,
             "phase": self.phase,
@@ -296,4 +307,6 @@ class ScanResult:
             "llm_provider": self.llm_provider,
             "errors": self.errors,
             "sbom_components": self.sbom_components,
+            "layers": layers_for(self),
+            "agents": self.agents,
         }
