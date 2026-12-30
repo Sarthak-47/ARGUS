@@ -5,6 +5,50 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-31
+
+A new desktop app and website, built around one picture: your project as a
+solid core, cut into layers, with every attack that got in drilled into it.
+
+### Added
+- **Layers.** Every finding says which part of the project it is in: the running
+  app, source code, dependencies, AI models, container, pipeline, or editor and
+  AI setup. A project shows only the layers it has.
+- **How far an attack got.** A proven attack is followed to the route or the
+  flagged line that let it in. If Argus can't tell, it says so and never guesses.
+- **`argus audit <repo> --url <address>`** reads the code and attacks a copy you
+  already have running, without Docker.
+- **`argus fix --finding <id>`** rewrites the lines behind one finding.
+  - Nothing is written until you add `--apply`, which saves exactly what you
+    were shown.
+  - `--undo` puts the file back byte for byte.
+  - Lines that hold a secret are blanked before the code is sent to a model.
+- **`argus status --json`** lists the agents that can't run on this computer.
+- **Desktop app, redesigned.** Six screens and two themes, Vermilion and Night.
+  - Overview shows the core with every hole that was found.
+  - Live attack shows each agent boring in as it happens.
+  - Findings opens a hole layer by layer: what was sent, what came back, and
+    the line to change.
+  - Code writes a change, shows it to you, saves it, and can undo it.
+- **Website, redesigned** to match, with the latest published benchmark results.
+
+### Changed
+- An audit gives one report for both halves. The code findings used to be
+  dropped from the last report once the attack finished.
+- Reports exported from the app go next to the scanned folder, or in Documents,
+  and the app shows the full path.
+- Cancelling an attack keeps what reading the code already found.
+- Each agent reports its own requests and progress. The count used to be the
+  whole run's running total.
+
+### Fixed
+- Finding ids changed every time a report was loaded, so attack chains pointed
+  at nothing and dismissing one of two findings with the same title failed.
+- `argus fix` changed a file's line endings.
+- A github.com or gitlab.com page was accepted as an attack target when the
+  address didn't end in `.git`.
+- Slow commands froze the app's window.
+
 ## [1.3.0] — 2026-12-16
 
 ### Added
