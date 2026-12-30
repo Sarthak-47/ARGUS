@@ -30,6 +30,8 @@ solid core, cut into layers, with every attack that got in drilled into it.
   - Findings opens a hole layer by layer: what was sent, what came back, and
     the line to change.
   - Code writes a change, shows it to you, saves it, and can undo it.
+- **Exported web report, redesigned** to match. Findings sit under the layer they
+  are in, each one says how far it got, and it prints cleanly.
 - **Website, redesigned** to match, with the latest published benchmark results.
 
 ### Changed
@@ -38,6 +40,9 @@ solid core, cut into layers, with every attack that got in drilled into it.
 - Reports exported from the app go next to the scanned folder, or in Documents,
   and the app shows the full path.
 - Cancelling an attack keeps what reading the code already found.
+- Exported web reports carry their own fonts. They used to load them from Google
+  every time someone opened one.
+- Terminal colours can be read on a light background as well as a dark one.
 - Each agent reports its own requests and progress. The count used to be the
   whole run's running total.
 

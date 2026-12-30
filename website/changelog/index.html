@@ -69,6 +69,7 @@
       <li><b><code>argus fix --finding &lt;id&gt;</code></b> rewrites the lines behind one finding.<ul><li>Nothing is written until you add <code>--apply</code>, which saves exactly what you were shown.</li><li><code>--undo</code> puts the file back byte for byte.</li><li>Lines that hold a secret are blanked before the code is sent to a model.</li></ul></li>
       <li><b><code>argus status --json</code></b> lists the agents that can't run on this computer.</li>
       <li><b>Desktop app, redesigned.</b> Six screens and two themes, Vermilion and Night.<ul><li>Overview shows the core with every hole that was found.</li><li>Live attack shows each agent boring in as it happens.</li><li>Findings opens a hole layer by layer: what was sent, what came back, and the line to change.</li><li>Code writes a change, shows it to you, saves it, and can undo it.</li></ul></li>
+      <li><b>Exported web report, redesigned</b> to match. Findings sit under the layer they are in, each one says how far it got, and it prints cleanly.</li>
       <li><b>Website, redesigned</b> to match, with the latest published benchmark results.</li>
     </ul>
     <h3>Changed</h3>
@@ -76,6 +77,8 @@
       <li>An audit gives one report for both halves. The code findings used to be dropped from the last report once the attack finished.</li>
       <li>Reports exported from the app go next to the scanned folder, or in Documents, and the app shows the full path.</li>
       <li>Cancelling an attack keeps what reading the code already found.</li>
+      <li>Exported web reports carry their own fonts. They used to load them from Google every time someone opened one.</li>
+      <li>Terminal colours can be read on a light background as well as a dark one.</li>
       <li>Each agent reports its own requests and progress. The count used to be the whole run's running total.</li>
     </ul>
     <h3>Fixed</h3>

@@ -57,9 +57,9 @@ jobs:
           **Argus** is an AI-powered security audit tool — point it at a repo, it reads the
           code, spins up the app, and attacks it.
 
-          This release is the desktop app: three numbered screens — **I · The Watch**,
-          **II · Set the Watch**, **III · The Register** — plus a live attack feed and
-          settings, all driving the real Argus engine against a real target.
+          This is the desktop app. Your project is one solid core, cut into its layers, and
+          every attack that got in is a hole drilled through it. What changed is in the
+          [changelog](https://github.com/Sarthak-47/ARGUS/blob/main/CHANGELOG.md).
 
           ## Install
 
@@ -87,9 +87,10 @@ jobs:
             local Ollama model or your own Groq/Gemini/Claude/OpenRouter key in Settings to
             add reasoning, false-positive triage, and fix generation. Nothing leaves your
             machine unless you configure a cloud provider.
-          - **Attacking a repo needs Docker running.** "Strike the app" sandboxes the target
-            to attack it; the Docker client ships with the app, but Docker Desktop itself must
-            be installed and running. Attacking an already-running URL needs no Docker at all.
+          - **Attacking a repo needs Docker running.** Argus starts your code in a sealed
+            container and attacks that copy. The Docker client ships with the app, but Docker
+            Desktop itself must be installed and running. An app you already have running
+            needs no Docker: give Argus its address.
 
           ## Known limitations
 
