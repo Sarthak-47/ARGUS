@@ -8,6 +8,7 @@ scan → git-history scan → optional LLM enrichment → persist → render. Ph
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import time
@@ -27,24 +28,35 @@ from argus.models import Finding, ScanResult
 _EVENT_SENTINEL = "@@ARGUS_EVENT@@"
 
 
+# Sites that host other people's repositories. A repo page there is something to
+# clone, never an app to attack, with or without the ".git" ending.
+_CODE_HOSTS = {"github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht",
+               "dev.azure.com", "gitee.com", "huggingface.co"}
+
+
 def _looks_like_git_remote(target: str) -> bool:
     """A git clone URL, not a running app to send HTTP attack traffic at —
     same shape ``argus/scanner/ingestion.py``'s ``_looks_like_url`` treats as
     "clone this", just narrowed to exclude a plain running-app URL (which
     *should* still be attacked directly)."""
-    return target.endswith(".git") or target.startswith(("git@", "ssh://"))
+    from urllib.parse import urlparse
+
+    if target.endswith(".git") or target.startswith(("git@", "ssh://")):
+        return True
+    host = (urlparse(target).hostname or "").lower()
+    return host.removeprefix("www.") in _CODE_HOSTS
 
 
-def _stream_event(agent: str, text: str, sev: str) -> None:
-    import os
-
+def _stream_event(agent: str, text: str, sev: str, **data) -> None:
+    """Send one line to the desktop app. ``data`` carries the structured part
+    (``kind`` plus its fields); a line without it is just text for the feed."""
     if os.environ.get("ARGUS_EVENT_STREAM") != "1":
         return
     import json
     import sys
 
     try:
-        sys.stdout.write(_EVENT_SENTINEL + json.dumps({"agent": agent, "text": text, "sev": sev}) + "\n")
+        sys.stdout.write(_EVENT_SENTINEL + json.dumps({"agent": agent, "text": text, "sev": sev, **data}) + "\n")
         sys.stdout.flush()
     except Exception:  # never let telemetry break the attack
         pass
@@ -110,40 +122,52 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
     result.codebase_map = ingested.map
     out.codebase_summary(result)
 
+    from argus.layers import coverage, layer_of, survey
+
+    def stage(text: str, layer: str) -> None:
+        """Announce the next check, and what the ones before it have found."""
+        out.step(text)
+        found: dict[str, int] = {}
+        for f in result.findings:
+            found[layer_of(f)] = found.get(layer_of(f), 0) + 1
+        _stream_event("system", text, "ok", kind="stage", layer=layer, found=found)
+
     try:
+        manifests = result.codebase_map.dependency_manifests if result.codebase_map else []
+        # Package inventory: sizes the dependencies layer, and `argus report
+        # --format sbom` exports it later.
+        result.sbom_components = collect_packages(root, manifests)
+        result.layers = coverage(survey(root), len(result.sbom_components))
+        _stream_event("system", f"Found {len(result.layers)} kind(s) of place to check.", "ok",
+                      kind="layers", layers=result.layers)
+
         # 2) Built-in rules ----------------------------------------------------
-        out.step("Running built-in code rules…")
-        _stream_event("system", "Running built-in code rules…", "ok")
+        stage("Running built-in code rules…", "source")
         result.extend(rules_builtin.scan_rules(root))
 
         # 3) Semgrep (optional) -----------------------------------------------
-        out.step("Running Semgrep (if available)…")
-        _stream_event("system", "Running Semgrep (if available)…", "ok")
+        stage("Running Semgrep (if available)…", "source")
         sg_findings, sg_note = semgrep_runner.run_semgrep(root)
         result.extend(sg_findings)
         if sg_note:
             out.info(sg_note)
 
         # 4) Dependency audit --------------------------------------------------
-        out.step("Auditing dependencies…")
-        _stream_event("system", "Auditing dependencies…", "ok")
+        stage("Auditing dependencies…", "deps")
         dep_findings, dep_notes = dependencies.audit_dependencies(root)
         result.extend(dep_findings)
         for note in dep_notes:
             out.info(note)
 
         # 4b) Supply-chain manifest analysis ------------------------------------
-        out.step("Checking dependency manifests for supply-chain risk…")
-        _stream_event("system", "Checking dependency manifests for supply-chain risk…", "ok")
-        manifests = result.codebase_map.dependency_manifests if result.codebase_map else []
+        stage("Checking dependency manifests for supply-chain risk…", "deps")
         sc_findings, sc_notes = supplychain.audit_supply_chain(root, manifests)
         result.extend(sc_findings)
         for note in sc_notes:
             out.info(note)
 
         # 4b2) Known malware and names missing from the public registry -------
-        out.step("Checking packages against known malware…")
-        _stream_event("system", "Checking packages against known malware…", "ok")
+        stage("Checking packages against known malware…", "deps")
         pkg_findings, pkg_notes = packages.scan_packages(root, manifests)
         result.extend(pkg_findings)
         for note in pkg_notes:
@@ -152,30 +176,23 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         # 4b3) License policy ([licenses] in .argus-policy.toml) ------------
         lic_policy = _license_policy(root, policy)
         if lic_policy.active:
-            out.step("Checking dependency licenses against your policy…")
-            _stream_event("system", "Checking dependency licenses against your policy…", "ok")
+            stage("Checking dependency licenses against your policy…", "deps")
             lic_findings, lic_notes = licenses.scan_licenses(root, manifests, lic_policy)
             result.extend(lic_findings)
             for note in lic_notes:
                 out.info(note)
 
-        # 4c) Package inventory (for `argus report --format sbom`) -------------
-        result.sbom_components = collect_packages(root, manifests)
-
         # 4d) IaC misconfig (Dockerfiles / compose) ----------------------------
-        out.step("Checking container/IaC config…")
-        _stream_event("system", "Checking container/IaC config…", "ok")
+        stage("Checking container/IaC config…", "container")
         iac_findings, _ = iac.scan_iac(root)
         result.extend(iac_findings)
 
         # 4d1) GitHub Actions workflows ---------------------------------------
-        out.step("Checking CI workflows…")
-        _stream_event("system", "Checking CI workflows…", "ok")
+        stage("Checking CI workflows…", "pipeline")
         result.extend(cicd.scan_cicd(root))
 
         # 4d2) Committed model files that run code when loaded ----------------
-        out.step("Checking committed model files…")
-        _stream_event("system", "Checking committed model files…", "ok")
+        stage("Checking committed model files…", "models")
         result.extend(model_files.scan_model_files(root))
 
         # 4e) Base-image OS CVEs (Trivy, if installed) -------------------------
@@ -185,25 +202,21 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
             out.info(note)
 
         # 5) Secret detection --------------------------------------------------
-        out.step("Scanning for secrets (regex + entropy)…")
-        _stream_event("system", "Scanning for secrets (regex + entropy)…", "ok")
+        stage("Scanning for secrets (regex + entropy)…", "source")
         result.extend(secrets.scan_secrets(root))
 
         # 6) Git history -------------------------------------------------------
-        out.step("Scanning git history for leaked secrets…")
-        _stream_event("system", "Scanning git history for leaked secrets…", "ok")
+        stage("Scanning git history for leaked secrets…", "source")
         result.extend(secrets.scan_git_history(root))
 
         # 6b) Hidden / AI-directed instructions -----------------------------------
         # Runs before the LLM layer on purpose: these are exactly the comments
         # that try to talk an AI reviewer out of a real finding.
-        out.step("Checking for hidden or AI-directed instructions…")
-        _stream_event("system", "Checking for hidden or AI-directed instructions…", "ok")
+        stage("Checking for hidden or AI-directed instructions…", "source")
         result.extend(ai_directives.scan_ai_directives(root))
 
         # 6c) Editor / AI-assistant config that runs code or holds secrets ------
-        out.step("Checking editor and AI-assistant config…")
-        _stream_event("system", "Checking editor and AI-assistant config…", "ok")
+        stage("Checking editor and AI-assistant config…", "tools")
         result.extend(agent_config.scan_agent_config(root))
 
         # 7) LLM reasoning -----------------------------------------------------
@@ -212,7 +225,7 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
                 "system",
                 f"LLM reasoning over {len(result.findings)} finding(s) — this step can take a "
                 "while on a local model, especially for a large codebase.",
-                "ok",
+                "ok", kind="stage", layer="ai",
             )
             _run_llm(settings, root, result, deep, taint)
         else:
@@ -260,7 +273,8 @@ def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool =
                 # indistinguishable from a hang. (Safe to interleave: the raw
                 # write only happens under ARGUS_EVENT_STREAM=1, where stdout is
                 # a pipe and Rich has already disabled its live animation.)
-                _stream_event("system", f"Reasoning over finding {done} of {total}…", "ok")
+                _stream_event("system", f"Reasoning over finding {done} of {total}…", "ok",
+                              kind="progress", done=done, total=total)
 
             enriched, dropped = enrich_findings(provider, root, result.findings, on_progress=cb)
         result.findings = enriched
@@ -673,8 +687,13 @@ def run_attack(
     request_log_path: str | None = None,
     assume_authorized: bool = False,
     banner: bool = True,
+    scan: ScanResult | None = None,
 ) -> ScanResult | None:
+    """Attack a running app. ``scan`` is the code-reading half of a full audit:
+    its findings are kept in the result, and proven attacks are traced to them."""
+    from argus import trace
     from argus.auth import AuthError, load_auth
+    from argus.layers import coverage, layer_of, layers_for, reach_of
     from argus.llm.orchestrator import run_attack_sync
     from argus.llm.provider import get_provider
     from argus.sandbox.docker_manager import Sandbox, SandboxError, availability_note, docker_available
@@ -829,6 +848,28 @@ def run_attack(
         out.step(f"Target: [wheat1]{base_url}[/]")
         out.step("Deploying agents… (ReconBot first)")
 
+        # With the code at hand, a proven attack can be traced to the line that
+        # let it in. A plain --url attack has no code, so nothing is traced.
+        code_root = Path(target).expanduser() if target else None
+        routes = trace.index_routes(code_root) if code_root and code_root.is_dir() else []
+        static = scan.findings if scan else []
+        layers = [layer for layer in (scan.layers if scan else []) if layer["id"] != "app"]
+        _stream_event("system", "Attack phase started.", "ok", kind="attack",
+                      url=base_url, layers=coverage({"app": 1}) + layers, traceable=bool(routes))
+
+        def progress(kind: str, data: dict) -> None:
+            if kind == "requests" and os.environ.get("ARGUS_EVENT_STREAM") != "1":
+                return
+            f = data.pop("finding", None)
+            text = {"agent-start": "started", "agent-finish": "finished"}.get(kind, kind)
+            if f is not None:
+                trace.apply_trace(f, routes, static)
+                text = f.title
+                data.update(id=f.id, title=f.title, severity=f.severity.value,
+                            confirmed=f.confirmed, endpoint=f.endpoint, layer=layer_of(f),
+                            reach=reach_of(f), source=f.metadata.get("source"))
+            _stream_event(data.pop("agent", None) or "system", text, "ok", kind=kind, **data)
+
         def feed(agent: str, text: str, sev: str) -> None:
             _stream_event(agent, text, sev)
             if sev == "crit":
@@ -839,7 +880,8 @@ def run_attack(
         # The surface inventory is keyed on the logical target (repo path or
         # URL), not the ephemeral sandbox port — same key `save_result` reports.
         from argus.surface import load_surface, save_surface
-        surface_key = target if sandbox else base_url
+        # An audit given both a repo and a running app is about the repo.
+        surface_key = target if sandbox or (scan and target) else base_url
         seed = load_surface(surface_key) if surface_key else []
         if seed:
             out.info(f"Seeding {len(seed)} endpoint(s) from previous scans of this target.")
@@ -864,7 +906,7 @@ def run_attack(
         try:
             findings, reports, endpoints = run_attack_sync(
                 base_url, requested_agents=requested, prior_findings=prior_findings,
-                provider=provider, on_event=feed, seed_endpoints=seed or None,
+                provider=provider, on_event=feed, on_progress=progress, seed_endpoints=seed or None,
                 auth=auth_cfg, identity_b=auth_b_cfg, max_requests=max_requests,
                 rate_limit=rate_limit, request_log_path=request_log_path,
                 # sandbox is only set when we spun the target up ourselves in
@@ -884,6 +926,8 @@ def run_attack(
         # port, when Argus spun it up itself — far more meaningful in a report.
         result = ScanResult(target=surface_key, phase="attack")
         result.extend(findings)
+        result.agents = [r.to_dict() for r in reports]
+        result.layers = coverage({"app": max(1, len(endpoints))}) + layers
 
         # `run_scan` applies suppressions right after building its result;
         # `run_attack` never did, so a finding marked "ignored" via
@@ -911,19 +955,35 @@ def run_attack(
             for c in chains:
                 out.console.print(f"  [dark_orange3]\\[CHAIN][/] [bold red]⛓ {c.title}[/]")
 
+        if scan is not None:
+            _merge_scan(result, scan)
         result.finished_at = time.time()
+        _stream_event("system", "Attack phase finished.", "ok", kind="done",
+                      layers=layers_for(result))
 
         out.console.print()
         _attack_summary(reports)
         out.risk_panel(result)
         out.findings_table(result)
-        save_result(result)
+        save_result(result, supersede=scan is not None)
         _maybe_notify(result)
         return result
     finally:
         if sandbox is not None:
             out.step("Tearing down sandbox…")
             sandbox.stop()
+
+
+def _merge_scan(result: ScanResult, scan: ScanResult) -> None:
+    """Fold a full audit's code-reading half into its attack result, so the
+    report covers both instead of only whichever phase was saved last."""
+    result.phase = "audit"
+    result.started_at = scan.started_at
+    result.codebase_map = scan.codebase_map
+    result.llm_provider = scan.llm_provider
+    result.errors = scan.errors + result.errors
+    result.sbom_components = scan.sbom_components
+    result.extend(scan.findings)
 
 
 def _attack_summary(reports) -> None:
@@ -944,14 +1004,17 @@ def run_audit(target: str, fix: bool = False, agents: str | None = None,
               auth: str | None = None, auth_b: str | None = None,
               api_spec: str | None = None, max_requests: int | None = None,
               rate_limit: float | None = None, request_log_path: str | None = None,
-              assume_authorized: bool = False, depth: str | None = None) -> None:
+              assume_authorized: bool = False, depth: str | None = None,
+              url: str | None = None) -> None:
+    """Read the code, then attack the app. With ``url`` the app is one you
+    already have running; otherwise Argus starts it in a Docker sandbox."""
     from argus.sandbox.docker_manager import docker_available
 
     out.banner()
     out.rule("FULL AUDIT")
     # gate=False: a full audit is interactive exploration (Phase 1 + Phase 2),
     # not a CI gate — don't let an auto-discovered policy abort it after Phase 1.
-    run_scan(target, depth=depth, gate=False)
+    scan = run_scan(target, depth=depth, gate=False)
     out.console.print()
 
     # A URL-shaped target is already a running app — Phase 2 can attack it
@@ -969,11 +1032,11 @@ def run_audit(target: str, fix: bool = False, agents: str | None = None,
     target_is_url = bool(
         target and re.match(r"^https?://", target, re.IGNORECASE) and not _looks_like_git_remote(target)
     )
-    if target_is_url or docker_available():
-        run_attack(target=target, agents=agents, auth=auth, auth_b=auth_b,
+    if url or target_is_url or docker_available():
+        run_attack(target=target, url=url, agents=agents, auth=auth, auth_b=auth_b,
                    api_spec=api_spec, max_requests=max_requests,
                    rate_limit=rate_limit, request_log_path=request_log_path,
-                   assume_authorized=assume_authorized, banner=False)
+                   assume_authorized=assume_authorized, banner=False, scan=scan)
     else:
         out.info("Phase 1 complete. Phase 2 needs Docker to sandbox the target automatically — "
                  "point Argus at a running instance instead:")

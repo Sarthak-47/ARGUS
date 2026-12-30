@@ -246,6 +246,10 @@ def audit(
     request_log: Optional[str] = typer.Option(
         None, "--request-log", help="Write a JSON log of every request sent during Phase 2 to this path."
     ),
+    url: Optional[str] = typer.Option(
+        None, "--url", help="The app is already running here: attack this instead of starting it in Docker. "
+                            "Proven attacks are traced back to the code in TARGET."
+    ),
     depth: Optional[str] = typer.Option(
         None, "--depth", help="Phase 1 depth: quick (no AI) | standard (AI triage) | deep (+ AI review and taint)."
     ),
@@ -256,7 +260,7 @@ def audit(
     run_audit(target, fix=fix, agents=agents, auth=auth, auth_b=auth_b,
               api_spec=api_spec, max_requests=max_requests, rate_limit=rate_limit,
               request_log_path=request_log,
-              assume_authorized=yes_i_am_authorized, depth=depth)
+              assume_authorized=yes_i_am_authorized, depth=depth, url=url)
 
 
 # --------------------------------------------------------------------------- #
