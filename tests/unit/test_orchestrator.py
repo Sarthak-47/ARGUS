@@ -67,13 +67,26 @@ def test_agents_resolve_by_display_name_or_key():
     assert order == ["businesslogic", "promptinjection", "csrfhunter", "domxss", "mcpsecurity"]
 
 
-def test_desktop_roster_lists_every_engine_agent():
+def _desktop_list(name: str) -> list[str]:
     import re
     from pathlib import Path
 
+    src = (Path(__file__).resolve().parents[2] / "gui" / "src" / "data.ts").read_text(encoding="utf-8")
+    start = src.index(f"export const {name}")
+    return re.findall(r'"([A-Za-z]+)"', src[start:src.index("];", start)])
+
+
+def test_desktop_roster_lists_every_engine_agent():
     from argus.llm.orchestrator import AGENT_REGISTRY
 
-    src = (Path(__file__).resolve().parents[2] / "gui" / "src" / "data.ts").read_text(encoding="utf-8")
-    roster = src[src.index("export const AGENTS"):src.index("] as const")]
-    names = set(re.findall(r'"([A-Za-z]+)"', roster))
-    assert names == {cls.name for cls in AGENT_REGISTRY.values()}
+    names = {cls.name for cls in AGENT_REGISTRY.values()}
+    assert set(_desktop_list("AGENT_GROUPS")) == names
+    assert set(_desktop_list("RUN_ORDER")) == names
+
+
+def test_desktop_runs_a_chosen_few_in_the_engines_own_order():
+    """The engine runs --agents in the order given, so the app must send that order."""
+    from argus.llm.orchestrator import _DEFAULT_ORDER, AGENT_REGISTRY
+
+    order = [n for n in _desktop_list("RUN_ORDER") if n not in ("ReconBot", "DomXSSHunter")]
+    assert order == [AGENT_REGISTRY[k].name for k in _DEFAULT_ORDER]

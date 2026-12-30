@@ -1,513 +1,391 @@
-// Global UI state. All findings/history/status come from the real Python engine
-// (via Tauri IPC in the desktop app, or a dropped-in report.json in the browser
-// dev build). There is no scripted/simulated data here.
+// The app's state. Everything shown comes from the Argus engine: over Tauri in
+// the desktop app, or from a report.json in public/ when the interface is run
+// in a browser for development. Nothing here is scripted or simulated.
 
 import { create } from "zustand";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { AGENTS, type FeedLine } from "./data";
-import { mapReport, mapHistory, type LoadedReport, type HistoryEntry, type EngineComparison, type StatusInfo } from "./adapter";
+import { AGENTS, LAYER_NAME, OPTIONAL_AGENT, RUN_ORDER, shortAgent, type Depth } from "./data";
+import {
+  mapAgent, mapHistory, mapReport, severityRank, shortTarget,
+  type AgentRun, type Comparison, type Finding, type HistoryEntry, type Layer, type Report, type SourceRef, type Status,
+} from "./adapter";
+import type { Severity } from "./theme";
 
-export type Screen = "dashboard" | "scan" | "live" | "report" | "settings" | "code";
+export type Screen = "overview" | "scan" | "live" | "findings" | "code" | "settings";
+export const SCREENS: Screen[] = ["overview", "scan", "live", "findings", "code", "settings"];
 
-function allChecked(v: boolean): Record<string, boolean> {
-  const o: Record<string, boolean> = {};
-  AGENTS.forEach((n) => (o[n] = v));
-  return o;
+export interface LiveHit { id: string; title: string; severity: Severity; proven: boolean; reach: "app" | "source" | null; endpoint: string; source: SourceRef | null }
+export interface LiveAgent { name: string; state: "waiting" | "running" | "done" | "skipped" | "failed"; requests: number; hits: LiveHit[]; note: string }
+export interface FeedLine { at: number; text: string; strong: boolean }
+export interface Live {
+  startedAt: number;
+  target: string;
+  /** reading: only the code. attacking: only a running app. both: one after the other. */
+  mode: "reading" | "attacking" | "both";
+  stage: "starting" | "reading" | "weighing" | "attacking" | "finishing";
+  layers: Layer[];
+  /** The layer being read now. */
+  now: string | null;
+  doing: string;
+  found: Record<string, number>;
+  weighed: { done: number; total: number } | null;
+  /** The code behind the app is at hand, so a proven attack can be followed into it. */
+  traceable: boolean;
+  url: string;
+  agents: LiveAgent[];
+  feed: FeedLine[];
 }
+
+export interface Snippet { file: string; start: number; lines: string[] }
+export interface Patch { finding: string; file: string; diff: string; before: string[]; after: string[]; line: number; explanation: string }
+export type PatchState =
+  | { state: "none" } | { state: "writing" } | { state: "ready"; patch: Patch } | { state: "closing"; patch: Patch }
+  | { state: "closed"; patch: Patch } | { state: "failed"; message: string };
 
 interface State {
   screen: Screen;
-  // scan config
-  scanChecked: Record<string, boolean>;
-  depth: "Quick" | "Standard" | "Deep";
-  // Top-level choice on New Scan: "code" = read a repo/local folder (Phase 1,
-  // optionally + attack via Docker); "web" = attack a live URL (Phase 2 only).
-  // It drives phase1/phase2 below so the existing runRealAudit mode logic
-  // (scan / attack / audit) is unchanged.
-  scanMode: "code" | "web";
-  phase1: boolean;
-  phase2: boolean;
-  // report
-  filter: string;
-  selectedId: number | null;
-  // code view (drill-down from a static finding)
-  codeSnippet: { startLine: number; lines: string[] } | null;
-  codeError: string | null;
-  codeLoading: boolean;
-  // settings
-  provider: string;
-  savingModel: boolean;
-  modelSaveError: string | null;
-  // real engine data (null => nothing scanned yet)
-  report: LoadedReport | null;
-  // real scan history (null => no scans recorded yet)
-  history: HistoryEntry[] | null;
-  // what's new/fixed since the previous scan (null => not available yet)
-  comparison: EngineComparison | null;
-  // real resolved provider/model/GPU/defaults (null => desktop-only, not loaded yet)
-  status: StatusInfo | null;
-  statusLoading: boolean;
-  connectionTestResult: "ok" | "unreachable" | "needs-key" | null;
-  savingKey: boolean;
-  exportingReport: boolean;
-  exportReportResult: string | null;
-  exportReportError: string | null;
-  // real desktop-invoked scan (only possible inside the Tauri shell)
-  target: string;
-  // "Strike the app"'s own target: an already-running app's URL. Separate
-  // from `target` (a repo/local path for "Read the code") because they're
-  // different kinds of thing — entering a live URL there made static
-  // analysis try to git-clone it (and fail with a 403), and there was no way
-  // to attack a URL while also reading a *different* local repo's code.
-  targetUrl: string;
-  isDesktop: boolean;
-  auditRunning: boolean;
-  auditElapsedSec: number;
-  auditError: string | null;
-  auditCanceling: boolean;
-  argusAvailable: boolean | null;
-  // manual "Argus CLI path" override (Settings' escape hatch for when
-  // auto-detection can't find argus — e.g. a project venv install)
-  argusPathSaved: string | null;
-  argusPathSaving: boolean;
-  argusPathError: string | null;
-  // live per-agent events streamed from the running engine (desktop only).
-  // Empty when nothing has streamed yet — Live Attack falls back to the clock.
-  feed: FeedLine[];
-  /** Agents that have emitted their own "sweep complete" event this run.
-   *  Accumulated as events arrive rather than derived from `feed`, which is
-   *  capped — a real audit emits far more than the retained lines, so deriving
-   *  it made a finished agent's DONE tag disappear once its completion line
-   *  aged out, and the "N done" counter visibly count *down*. */
-  completedAgents: Set<string>;
-  // ids of findings just suppressed in this session — hidden from the
-  // current view immediately, without waiting for a re-scan
-  suppressedIds: Set<number>;
-  suppressionError: string | null;
+  desktop: boolean;
+  /** Set once the saved report has been looked for, so the first screen doesn't flash "empty". */
+  loaded: boolean;
 
-  setScreen: (s: Screen) => void;
-  loadReport: () => Promise<void>;
-  loadHistory: () => Promise<void>;
-  loadComparison: () => Promise<void>;
+  report: Report | null;
+  history: HistoryEntry[];
+  comparison: Comparison | null;
+  selected: string | null;
+
+  /* new scan */
+  kind: "repo" | "app";
+  attack: boolean;
+  target: string;
+  url: string;
+  depth: Depth;
+  agents: Record<string, boolean>;
+
+  /* a run in progress */
+  running: boolean;
+  stopping: boolean;
+  live: Live | null;
+  runError: string | null;
+
+  /* findings */
+  changeError: string | null;
+  exported: { path?: string; error?: string; busy?: boolean } | null;
+
+  /* code */
+  snippet: Snippet | null;
+  snippetError: string | null;
+  patch: PatchState;
+
+  /* settings */
+  status: Status | null;
+  statusBusy: boolean;
+  settingsError: string | null;
+  engine: "unknown" | "ok" | "missing";
+  cliPath: string | null;
+
+  go: (s: Screen) => void;
+  select: (id: string | null) => void;
+  setKind: (k: "repo" | "app") => void;
+  set: (p: Partial<Pick<State, "attack" | "target" | "url" | "depth">>) => void;
+  toggleAgent: (name: string) => void;
+
+  boot: () => Promise<void>;
+  run: (authorized: string | null) => Promise<void>;
+  stop: () => Promise<void>;
+  setFindingState: (id: string, state: "open" | "ignored" | "reviewing", reason?: string) => Promise<boolean>;
+  exportReport: (format: string) => Promise<void>;
+  loadSnippet: (f: Finding) => Promise<void>;
+  writePatch: (f: Finding) => Promise<void>;
+  applyPatch: () => Promise<void>;
+  undoPatch: () => Promise<void>;
   loadStatus: () => Promise<void>;
-  testConnection: () => Promise<void>;
-  saveProviderKey: (provider: string, key: string) => Promise<void>;
-  suppressFinding: (id: number, title: string, status: "ignored" | "reviewing", reason?: string) => Promise<void>;
-  exportReport: (fmt: string) => Promise<void>;
-  setTarget: (t: string) => void;
-  setTargetUrl: (u: string) => void;
-  /** `authorizedHost` is the host the operator confirmed in the strike dialog;
-   * the desktop shell refuses any strike whose target doesn't name it. */
-  runRealAudit: (authorizedHost?: string) => Promise<void>;
-  cancelAudit: () => Promise<void>;
-  checkArgusAvailable: () => Promise<void>;
-  loadArgusPath: () => Promise<void>;
-  setArgusPathOverride: (path: string) => Promise<void>;
-  clearArgusPathOverride: () => Promise<void>;
-  toggleAgent: (n: string) => void;
-  selectAllAgents: () => void;
-  togglePhase: (p: "phase1" | "phase2") => void;
-  setScanMode: (m: "code" | "web") => void;
-  setDepth: (d: "Quick" | "Standard" | "Deep") => void;
-  setFilter: (f: string) => void;
-  select: (id: number | null) => void;
-  setProvider: (p: string) => void;
-  setLocalModel: (name: string) => Promise<void>;
-  openCodeView: (file: string, line: number) => Promise<void>;
+  setProvider: (id: string) => Promise<void>;
+  setModel: (name: string) => Promise<void>;
+  saveKey: (provider: string, key: string) => Promise<boolean>;
+  setDefaultDepth: (d: Depth) => void;
+  setCliPath: (path: string) => Promise<boolean>;
+  clearCliPath: () => Promise<void>;
 }
 
-let auditTimer: ReturnType<typeof setInterval> | null = null;
+const lines = (e: unknown): string => String(e).replace(/^Error:\s*/, "").split("\n").map((l) => l.trim()).filter(Boolean).slice(-2).join(" ");
+const DEPTH_KEY = "argus.depth";
+const savedDepth = (): Depth => { try { const d = localStorage.getItem(DEPTH_KEY); return d === "quick" || d === "deep" ? d : "standard"; } catch { return "standard"; } };
+
+/** What the operator has to confirm before an attack: the host, or the repository
+ *  Argus will start itself. The desktop shell checks it against the real target. */
+export function attackSubject(s: Pick<State, "kind" | "attack" | "target" | "url">): string {
+  if (s.kind === "repo" && !s.attack) return "";
+  const url = s.url.trim();
+  if (!url) return s.kind === "repo" ? s.target.trim() : "";
+  try { return new URL(/^[a-z]+:\/\//i.test(url) ? url : `http://${url}`).host || url; } catch { return url; }
+}
+
+/** Everything the core draws comes from here: the finding the user is on, or the heaviest one. */
+export const currentFinding = (s: Pick<State, "report" | "selected">): Finding | null =>
+  s.report?.findings.find((f) => f.id === s.selected) ?? s.report?.findings[0] ?? null;
 
 export const useStore = create<State>((set, get) => ({
-  screen: "dashboard",
-  scanChecked: allChecked(true),
-  depth: "Standard",
-  // Default to code mode, read-only (Phase 1). "Also strike the app" (Phase 2,
-  // needs Docker) is an explicit opt-in, so a first scan never surprises the
-  // user with a Docker requirement.
-  scanMode: "code",
-  phase1: true,
-  phase2: false,
-  filter: "All",
-  selectedId: null,
-  codeSnippet: null,
-  codeError: null,
-  codeLoading: false,
-  provider: "",
-  savingModel: false,
-  modelSaveError: null,
-  report: null,
-  history: null,
-  comparison: null,
-  status: null,
-  statusLoading: false,
-  connectionTestResult: null,
-  savingKey: false,
-  exportingReport: false,
-  exportReportResult: null,
-  exportReportError: null,
-  target: "",
-  targetUrl: "",
-  isDesktop: isTauri(),
-  auditRunning: false,
-  auditElapsedSec: 0,
-  auditError: null,
-  auditCanceling: false,
-  argusAvailable: null,
-  argusPathSaved: null,
-  argusPathSaving: false,
-  argusPathError: null,
-  feed: [],
-  completedAgents: new Set(),
-  suppressedIds: new Set(),
-  suppressionError: null,
+  screen: "overview", desktop: isTauri(), loaded: false,
+  report: null, history: [], comparison: null, selected: null,
+  kind: "repo", attack: false, target: "", url: "", depth: savedDepth(),
+  agents: Object.fromEntries(AGENTS.map((n) => [n, n !== OPTIONAL_AGENT])),
+  running: false, stopping: false, live: null, runError: null,
+  changeError: null, exported: null,
+  snippet: null, snippetError: null, patch: { state: "none" },
+  status: null, statusBusy: false, settingsError: null, engine: "unknown", cliPath: null,
 
-  setTarget: (t) => set({ target: t }),
-  setTargetUrl: (u) => set({ targetUrl: u }),
-
-  suppressFinding: async (id, title, status, reason = "") => {
-    if (!isTauri()) return;
-    set({ suppressionError: null });
-    try {
-      await invoke("suppress_finding", { search: title, status, reason });
-      set((s) => ({ suppressedIds: new Set(s.suppressedIds).add(id), selectedId: null }));
-    } catch (err) {
-      set({ suppressionError: String(err) });
-    }
+  go: (screen) => {
+    set({ screen, exported: null, changeError: null });
+    if (location.hash !== `#/${screen}`) location.hash = `/${screen}`;
   },
+  select: (selected) => set({ selected, changeError: null }),
+  setKind: (kind) => set({ kind, attack: kind === "app", runError: null }),
+  set: (p) => set({ ...p, runError: null }),
+  toggleAgent: (name) => { if (name !== "ReconBot") set((s) => ({ agents: { ...s.agents, [name]: !s.agents[name] } })); },
 
-  exportReport: async (fmt) => {
+  boot: async () => {
     if (!isTauri()) {
-      set({ exportReportError: "Exporting only works in the desktop app." });
+      try {
+        const r = await fetch("report.json", { cache: "no-store" });
+        if (r.ok) set({ report: mapReport(await r.json()) });
+      } catch { /* no report to show */ }
+      set({ loaded: true });
       return;
     }
-    set({ exportingReport: true, exportReportResult: null, exportReportError: null });
-    try {
-      const path = await invoke<string>("export_report", { fmt });
-      set({ exportingReport: false, exportReportResult: path });
-    } catch (err) {
-      set({ exportingReport: false, exportReportError: String(err) });
-    }
+    const quiet = async (f: () => Promise<void>) => { try { await f(); } catch { /* the screen says what is missing */ } };
+    await Promise.all([
+      quiet(async () => { const j = await invoke<string>("read_last_report"); if (j && !get().report) set({ report: mapReport(JSON.parse(j)) }); }).then(() => set({ loaded: true })),
+      quiet(async () => { const j = JSON.parse(await invoke<string>("read_scan_history", { limit: 50 })); if (Array.isArray(j)) set({ history: mapHistory(j) }); }),
+      quiet(async () => { const c = JSON.parse(await invoke<string>("read_scan_comparison")); if (Array.isArray(c?.new_findings)) set({ comparison: c }); }),
+      quiet(async () => set({ engine: (await invoke<boolean>("check_argus_available")) ? "ok" : "missing" })),
+      quiet(async () => set({ cliPath: (await invoke<string | null>("get_argus_path")) ?? null })),
+      get().loadStatus(),
+    ]);
   },
 
-  checkArgusAvailable: async () => {
-    if (!isTauri()) return;
-    try {
-      const ok = await invoke<boolean>("check_argus_available");
-      set({ argusAvailable: ok });
-    } catch {
-      set({ argusAvailable: false });
-    }
-  },
-
-  loadArgusPath: async () => {
-    if (!isTauri()) return;
-    try {
-      const saved = await invoke<string | null>("get_argus_path");
-      set({ argusPathSaved: saved ?? null });
-    } catch {
-      /* nothing saved yet */
-    }
-  },
-
-  // Point the app at a specific argus executable — the fix for when
-  // auto-detection can't find it (a project venv, a non-standard install).
-  // Re-checks availability/status/history immediately on success so every
-  // screen that depends on the engine being reachable updates at once.
-  setArgusPathOverride: async (path) => {
-    if (!isTauri()) {
-      set({ argusPathError: "Setting a CLI path only works in the desktop app." });
-      return;
-    }
-    set({ argusPathSaving: true, argusPathError: null });
-    try {
-      await invoke("set_argus_path", { path });
-      set({ argusPathSaved: path, argusPathSaving: false });
-      await get().checkArgusAvailable();
-      await get().loadStatus();
-      await get().loadHistory();
-    } catch (err) {
-      set({ argusPathSaving: false, argusPathError: String(err) });
-    }
-  },
-
-  clearArgusPathOverride: async () => {
-    if (!isTauri()) return;
-    try {
-      await invoke("clear_argus_path");
-      set({ argusPathSaved: null, argusPathError: null });
-      await get().checkArgusAvailable();
-      await get().loadStatus();
-    } catch (err) {
-      set({ argusPathError: String(err) });
-    }
-  },
-
-  runRealAudit: async (authorizedHost) => {
-    const { target, targetUrl, phase1, phase2, scanChecked, depth } = get();
-    if (!phase1 && !phase2) {
-      set({ auditError: "Turn on at least one of “Read the code” / “Strike the app”." });
-      return;
-    }
-    // "Read the code" (static analysis) always needs a repo/local path — it
-    // has no meaning against a bare URL. "Strike the app" alone can run
-    // against just a URL (the dedicated URL field), with no repo needed.
-    if (phase1 && !target.trim()) {
-      set({ auditError: "Enter a repo URL or local path for “Read the code”." });
-      return;
-    }
-    if (!phase1 && phase2 && !target.trim() && !targetUrl.trim()) {
-      set({ auditError: "Enter a running app URL (or a repo path to sandbox) for “Strike the app”." });
-      return;
-    }
+  run: async (authorized) => {
+    const s = get(), target = s.target.trim(), url = s.url.trim();
+    if (s.running || !isTauri()) return;
+    const mode = s.kind === "app" ? "attack" : s.attack ? "audit" : "scan";
+    const started = Date.now();
     set({
-      auditRunning: true, auditError: null, auditElapsedSec: 0,
-      feed: [], completedAgents: new Set(), screen: "live",
+      running: true, stopping: false, runError: null, exported: null,
+      live: {
+        startedAt: started, target: mode === "attack" ? url : target, mode: mode === "scan" ? "reading" : mode === "attack" ? "attacking" : "both",
+        stage: "starting", layers: [], now: null, doing: "Starting the engine", found: {}, weighed: null, traceable: false, url, agents: [], feed: [],
+      },
     });
-    if (auditTimer) clearInterval(auditTimer);
-    auditTimer = setInterval(() => set((s) => ({ auditElapsedSec: s.auditElapsedSec + 1 })), 1000);
+    get().go("live");
     try {
-      // Three real backend modes, not two — "attack" (phase 2 only, against
-      // an already-running app) previously collapsed into "audit", which
-      // always runs Phase 1 first. Against a bare URL that meant Argus tried
-      // to `git clone` it before ever attacking, failing instantly with a
-      // generic "the attack failed" the moment "Read the code" was
-      // deselected.
-      const mode = phase1 && phase2 ? "audit" : phase1 ? "scan" : "attack";
-      const agents = mode !== "scan"
-        ? Object.entries(scanChecked).filter(([, on]) => on).map(([n]) => n).join(",")
-        : undefined;
-      const effectiveTarget = mode === "attack" && !target.trim() ? targetUrl.trim() : target.trim();
+      const chosen = RUN_ORDER.filter((n) => s.agents[n]), usual = RUN_ORDER.every((n) => s.agents[n] === (n !== OPTIONAL_AGENT));
       const json = await invoke<string>("run_audit", {
-        target: effectiveTarget,
-        mode,
-        agents,
-        url: mode === "attack" ? targetUrl.trim() || undefined : undefined,
-        // Depth only shapes Phase 1 (reading the code); a URL-only strike has
-        // no code to read, so it isn't sent there.
-        depth: mode === "attack" ? undefined : depth.toLowerCase(),
-        authorizedHost: mode === "scan" ? undefined : authorizedHost,
+        target: mode === "attack" ? url : target, mode,
+        agents: mode === "scan" || usual ? undefined : chosen.join(","),
+        url: mode === "scan" ? undefined : url || undefined,
+        depth: mode === "attack" ? undefined : s.depth,
+        authorizedHost: mode === "scan" ? undefined : authorized ?? undefined,
       });
       const report = mapReport(JSON.parse(json));
-      if (auditTimer) { clearInterval(auditTimer); auditTimer = null; }
-      set({ report, auditRunning: false, screen: "report" });
-      get().loadHistory();
-      get().loadComparison();
-    } catch (err) {
-      if (auditTimer) { clearInterval(auditTimer); auditTimer = null; }
-      const canceled = String(err).includes("Scan canceled");
-      set({
-        auditRunning: false,
-        auditCanceling: false,
-        auditError: canceled ? null : String(err),
-        screen: "scan",
-      });
+      set({ report, selected: null, running: false, stopping: false, patch: { state: "none" }, snippet: null });
+      // Stay where the user is unless they were watching: then show what came of it.
+      if (get().screen === "live") get().go(report.findings.length ? "findings" : "overview");
+      invoke<string>("read_scan_history", { limit: 50 }).then((j) => { const h = JSON.parse(j); if (Array.isArray(h)) set({ history: mapHistory(h) }); }).catch(() => {});
+      invoke<string>("read_scan_comparison").then((j) => { const c = JSON.parse(j); if (Array.isArray(c?.new_findings)) set({ comparison: c }); }).catch(() => {});
+    } catch (e) {
+      const stopped = String(e).includes("Scan canceled");
+      set({ running: false, stopping: false, live: null, runError: stopped ? null : lines(e) });
+      if (get().screen === "live") get().go("scan");
     }
   },
 
-  cancelAudit: async () => {
-    if (!isTauri() || !get().auditRunning) return;
-    set({ auditCanceling: true });
+  stop: async () => {
+    if (!get().running) return;
+    set({ stopping: true });
+    try { await invoke("cancel_audit"); } catch { set({ stopping: false }); }
+  },
+
+  setFindingState: async (id, state, reason = "") => {
+    if (!isTauri()) return false;
+    set({ changeError: null });
     try {
-      await invoke("cancel_audit");
-    } catch {
-      set({ auditCanceling: false });
+      await invoke("suppress_finding", { search: id, status: state, reason });
+      set((s) => ({ report: s.report && { ...s.report, findings: s.report.findings.map((f) => (f.id === id ? { ...f, state } : f)) } }));
+      return true;
+    } catch (e) {
+      set({ changeError: lines(e) || "Argus couldn’t save that." });
+      return false;
     }
   },
 
-  loadReport: async () => {
-    // Desktop: the last saved scan, so the Register survives a restart.
-    if (isTauri()) {
-      try {
-        const json = await invoke<string>("read_last_report");
-        if (json && !get().report) set({ report: mapReport(JSON.parse(json)) });
-      } catch {
-        /* no saved report — the app shows its empty state */
-      }
-      return;
-    }
-    // Browser dev build: a real Argus report dropped into the app's public
-    // dir. Ships absent, so a fresh app simply has no report.
+  exportReport: async (format) => {
+    if (!isTauri()) return set({ exported: { error: "Exporting works in the desktop app." } });
+    set({ exported: { busy: true } });
     try {
-      const res = await fetch("report.json", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (json && Array.isArray(json.findings)) {
-        set({ report: mapReport(json) });
-      }
-    } catch {
-      /* no report available — the app shows its empty state */
-    }
+      set({ exported: { path: await invoke<string>("export_report", { fmt: format }) } });
+    } catch (e) { set({ exported: { error: lines(e) } }); }
   },
 
-  loadHistory: async () => {
-    if (!isTauri()) return;
+  loadSnippet: async (f) => {
+    const at = codePlace(f), root = get().report?.target;
+    set({ snippet: null, snippetError: null });
+    if (get().patch.state !== "none" && patchOf(get().patch)?.finding !== f.id) set({ patch: { state: "none" } });
+    if (!at || !root) return;
+    if (!isTauri()) return set({ snippetError: "Reading files works in the desktop app." });
+    if (/^(https?:|git@)/i.test(root)) return set({ snippetError: "This was read from a remote repository, so there is no local file to open." });
     try {
-      const json = await invoke<string>("read_scan_history", { limit: 50 });
-      const parsed = JSON.parse(json);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        set({ history: mapHistory(parsed) });
-      }
-    } catch {
-      /* no history yet, or not running in the desktop shell */
-    }
+      const [start, text] = await invoke<[number, string[]]>("read_source_snippet", { root, file: at.file, line: at.line, context: 20 });
+      if (currentFinding(get())?.id === f.id) set({ snippet: { file: at.file, start, lines: text } });
+    } catch (e) { set({ snippetError: lines(e) }); }
   },
 
-  loadComparison: async () => {
-    if (!isTauri()) return;
+  writePatch: async (f) => {
+    set({ patch: { state: "writing" } });
     try {
-      const json = await invoke<string>("read_scan_comparison");
-      const parsed = JSON.parse(json) as EngineComparison;
-      if (parsed && Array.isArray(parsed.new_findings)) {
-        set({ comparison: parsed });
-      }
-    } catch {
-      /* no comparison available yet — the Reports screen just won't show it */
-    }
+      const p = JSON.parse(await invoke<string>("write_patch", { finding: f.id })) as Patch;
+      if (currentFinding(get())?.id === f.id) set({ patch: { state: "ready", patch: p } });
+    } catch (e) { if (currentFinding(get())?.id === f.id) set({ patch: { state: "failed", message: lines(e) } }); }
+  },
+  applyPatch: async () => {
+    const p = get().patch;
+    if (p.state !== "ready") return;
+    set({ patch: { state: "closing", patch: p.patch } });
+    try { await invoke("apply_patch", { finding: p.patch.finding }); set({ patch: { state: "closed", patch: p.patch } }); }
+    catch (e) { set({ patch: { state: "failed", message: lines(e) } }); }
+  },
+  undoPatch: async () => {
+    const p = get().patch;
+    if (p.state !== "closed") return;
+    try { await invoke("undo_patch"); set({ patch: { state: "ready", patch: p.patch } }); }
+    catch (e) { set({ patch: { state: "failed", message: lines(e) } }); }
   },
 
   loadStatus: async () => {
     if (!isTauri()) return;
-    set({ statusLoading: true });
-    try {
-      const json = await invoke<string>("read_status");
-      const parsed = JSON.parse(json) as StatusInfo;
-      set({
-        status: parsed, statusLoading: false,
-        // Show what the user actually picked (preferred_provider), not what
-        // the backend fell back to (resolved_provider) — a cloud provider
-        // with no key yet still resolves to "local" under the hood, but
-        // silently re-highlighting Local GPU after a click read as "I can't
-        // switch providers" (the click appeared to do nothing).
-        provider: parsed.preferred_provider,
-        connectionTestResult: parsed.resolved_provider
-          ? (parsed.resolved_provider !== parsed.preferred_provider
-              ? "needs-key"
-              : (parsed.available ? "ok" : "unreachable"))
-          : null,
-      });
-    } catch {
-      set({ statusLoading: false });
-    }
+    set({ statusBusy: true });
+    try { set({ status: JSON.parse(await invoke<string>("read_status")) as Status, statusBusy: false }); }
+    catch (e) { set({ statusBusy: false, settingsError: lines(e) }); }
   },
-
-  testConnection: async () => {
-    await get().loadStatus();
-  },
-
-  saveProviderKey: async (provider, key) => {
-    if (!isTauri() || !key.trim()) return;
-    set({ savingKey: true });
-    try {
-      await invoke("save_provider_key", { name: provider, key: key.trim() });
-    } finally {
-      set({ savingKey: false });
-      get().loadStatus();
-    }
-  },
-
-  setScreen: (s) => {
-    // Keep the selection: "open this finding" is select() then setScreen(),
-    // and clearing here sent the user to the wrong finding.
-    set({ screen: s });
-    // Each screen is its own page — reflect it in the URL hash so back/forward
-    // and deep links work. Setting the hash to its current value is a no-op and
-    // won't re-fire the hashchange listener in App.
-    if (typeof window !== "undefined" && window.location.hash !== `#/${s}`) {
-      window.location.hash = `/${s}`;
-    }
-    if (s === "report") get().loadComparison();
-  },
-
-  openCodeView: async (file, line) => {
-    set({ screen: "code", codeSnippet: null, codeError: null, codeLoading: true });
-    if (typeof window !== "undefined" && window.location.hash !== "#/code") window.location.hash = "/code";
-    const { isDesktop, report } = get();
-    const root = report?.target;
-    if (!isDesktop || !root || /^https?:\/\//i.test(root)) {
-      set({
-        codeLoading: false,
-        codeError: !isDesktop
-          ? "Reading source files only works in the desktop app."
-          : "This finding's scan target wasn't a local path, so there's no file to read.",
-      });
-      return;
-    }
-    try {
-      const [startLine, lines] = await invoke<[number, string[]]>("read_source_snippet", {
-        root, file, line, context: 8,
-      });
-      set({ codeSnippet: { startLine, lines }, codeLoading: false });
-    } catch (err) {
-      set({ codeError: String(err), codeLoading: false });
-    }
-  },
-
-  toggleAgent: (n) =>
-    set((st) => ({ scanChecked: { ...st.scanChecked, [n]: !st.scanChecked[n] } })),
-
-  selectAllAgents: () =>
-    set((st) => {
-      const v = !AGENTS.every((n) => st.scanChecked[n]);
-      return { scanChecked: allChecked(v) };
-    }),
-
-  togglePhase: (p) => set((st) => ({ [p]: !st[p] }) as Partial<State>),
-  setScanMode: (m) =>
-    // Map the mode onto the phase flags runRealAudit already understands:
-    // code → read the repo/folder (Phase 1), attack left off by default;
-    // web → attack the live URL (Phase 2 only — a URL has no source to read).
-    set(m === "code"
-      ? { scanMode: "code", phase1: true, phase2: false }
-      : { scanMode: "web", phase1: false, phase2: true }),
-  setDepth: (d) => set({ depth: d }),
-  setFilter: (f) => set({ filter: f }),
-  select: (id) => set({ selectedId: id }),
-  setProvider: (p) => {
-    set({ provider: p });
-    if (isTauri()) {
-      invoke("set_provider", { name: p.toLowerCase() })
-        .then(() => get().loadStatus())
-        .catch(() => { /* keep the local selection even if persisting failed */ });
-    }
-  },
-  setLocalModel: async (name) => {
+  setProvider: async (id) => {
+    set((s) => ({ settingsError: null, status: s.status && { ...s.status, preferred_provider: id, resolved_provider: null } }));
     if (!isTauri()) return;
-    set({ savingModel: true, modelSaveError: null });
+    try { await invoke("set_provider", { name: id }); await get().loadStatus(); } catch (e) { set({ settingsError: lines(e) }); }
+  },
+  setModel: async (name) => {
+    if (!isTauri()) return;
+    set({ settingsError: null, statusBusy: true });
+    try { await invoke("set_local_model", { name }); await get().loadStatus(); } catch (e) { set({ settingsError: lines(e), statusBusy: false }); }
+  },
+  saveKey: async (provider, key) => {
+    if (!isTauri() || !key.trim()) return false;
+    set({ settingsError: null, statusBusy: true });
+    try { await invoke("save_provider_key", { name: provider, key: key.trim() }); await get().loadStatus(); return true; }
+    catch (e) { set({ settingsError: lines(e), statusBusy: false }); return false; }
+  },
+  setDefaultDepth: (depth) => { try { localStorage.setItem(DEPTH_KEY, depth); } catch { /* not remembered */ } set({ depth }); },
+  setCliPath: async (path) => {
+    if (!isTauri()) return false;
+    set({ settingsError: null });
     try {
-      await invoke("set_local_model", { name });
-      await get().loadStatus();
-    } catch (err) {
-      set({ modelSaveError: String(err) });
-    } finally {
-      set({ savingModel: false });
-    }
+      await invoke("set_argus_path", { path });
+      set({ cliPath: path, engine: "ok" });
+      await get().boot();
+      return true;
+    } catch (e) { set({ settingsError: lines(e) }); return false; }
+  },
+  clearCliPath: async () => {
+    if (!isTauri()) return;
+    try { await invoke("clear_argus_path"); set({ cliPath: null }); await get().boot(); } catch (e) { set({ settingsError: lines(e) }); }
   },
 }));
 
-// Subscribe once to the engine's live per-agent event stream (desktop only).
-// Each `argus://event` carries one `{agent, text, sev}` line the running audit
-// emitted; we append it to the feed the Live Attack screen renders. If we're
-// not in the Tauri shell there's no emitter, so this is simply a no-op.
-if (isTauri()) {
-  let feedId = 0;
-  listen<string>("argus://event", (e) => {
-    try {
-      const p = JSON.parse(e.payload) as { agent: string; text: string; sev: FeedLine["sev"] };
-      const line: FeedLine = { agent: p.agent, text: p.text, sev: p.sev, id: feedId++ };
-      // Record completion here, while the event is in hand — the feed below is
-      // capped, so this can't be recovered from it later.
-      const done = /complete/i.test(p.text);
-      // Cap the retained feed so a long audit can't grow it without bound.
-      useStore.setState((s) => ({
-        feed: [...s.feed.slice(-199), line],
-        completedAgents: done && !s.completedAgents.has(p.agent)
-          ? new Set(s.completedAgents).add(p.agent)
-          : s.completedAgents,
-      }));
-    } catch {
-      /* malformed line — ignore it rather than break the feed */
+export const patchOf = (p: PatchState): Patch | null => ("patch" in p ? p.patch : null);
+
+/** The place in the code a finding points at: its own line, or where the attack came in. */
+export function codePlace(f: Finding): { file: string; line: number } | null {
+  if (f.file && f.line) return { file: f.file, line: f.line };
+  return f.source ? { file: f.source.file, line: f.source.line } : null;
+}
+
+/* ---- the engine's event stream ---- */
+
+interface EngineEvent {
+  agent: string; text: string; kind?: string;
+  layers?: { id: string; name: string; count: number; unit: string; reached?: boolean }[]; layer?: string; found?: Record<string, number>;
+  done?: number; total?: number; url?: string; traceable?: boolean; agents?: string[]; requests?: number;
+  id?: string; title?: string; severity?: Severity; confirmed?: boolean; endpoint?: string; reach?: "app" | "source" | null; source?: SourceRef | null;
+  status?: string; findings?: number; seconds?: number; notes?: string[]; addresses?: number;
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+
+/** What one event changes. Pure, so a recorded run can be replayed through it. */
+export function step(l: Live, e: EngineEvent, at: number): Live {
+  const say = (text: string, strong = false): FeedLine[] => [...l.feed.slice(-59), { at, text, strong }];
+  const agent = (f: (a: LiveAgent) => LiveAgent) => l.agents.map((a) => (a.name === e.agent ? f(a) : a));
+  const toLayers = () => (e.layers ?? []).map((x): Layer => ({ id: x.id, name: LAYER_NAME[x.id] ?? x.name, count: x.count, unit: x.unit, reached: !!x.reached }));
+  switch (e.kind) {
+    case "layers": {
+      const layers = toLayers();
+      return { ...l, layers, stage: l.stage === "starting" ? "reading" : l.stage, feed: say(layers.map((x) => (x.count ? count(x.count, x.unit) : x.name)).join(", ")) };
     }
+    case "stage": {
+      const doing = e.text.replace(/[….]+$/, ""), found = { ...l.found, ...e.found };
+      if (e.layer === "ai") return { ...l, stage: "weighing", now: null, doing, found, feed: say(doing) };
+      const known = l.layers.some((x) => x.id === e.layer);
+      // A check for something this project doesn't have finishes at once: not worth a line.
+      return { ...l, stage: "reading", now: known ? e.layer! : null, doing: known ? doing : l.doing, found, feed: known ? say(doing) : l.feed };
+    }
+    case "progress": return { ...l, stage: "weighing", weighed: { done: e.done ?? 0, total: e.total ?? 0 } };
+    case "attack": return { ...l, stage: "attacking", now: null, url: e.url ?? l.url, traceable: !!e.traceable, layers: toLayers(), feed: say(`Attacking ${e.url ?? "the app"}`) };
+    case "plan": return { ...l, stage: "attacking", agents: (e.agents ?? []).map((name) => ({ name, state: "waiting", requests: 0, hits: [], note: "" })) };
+    case "agent-start": return { ...l, agents: agent((a) => ({ ...a, state: "running" })) };
+    case "requests": return { ...l, agents: agent((a) => ({ ...a, requests: e.requests ?? a.requests })) };
+    case "finding": {
+      const reach = e.reach ?? null, hit: LiveHit = { id: e.id ?? "", title: e.title ?? e.text, severity: e.severity ?? "INFO", proven: !!reach, reach, endpoint: e.endpoint ?? "", source: e.source ?? null };
+      const who = shortAgent(e.agent);
+      return { ...l, agents: agent((a) => ({ ...a, hits: [...a.hits, hit] })), feed: say(reach ? `${who} got in: ${hit.title}` : `${who} suspects ${hit.title}`, !!reach) };
+    }
+    case "agent-finish": {
+      const r: AgentRun = mapAgent(e.agent, { status: e.status ?? "complete", requests: e.requests ?? 0, findings: e.findings ?? 0, seconds: e.seconds ?? 0, notes: e.notes });
+      const who = shortAgent(e.agent), hits = l.agents.find((a) => a.name === e.agent)?.hits.length ?? 0;
+      const text = r.status === "error" ? `${who} failed: ${r.note}` : e.agent === "ReconBot" ? `Recon mapped ${count(e.addresses ?? 0, "address", "addresses")}` : r.status === "skipped" ? `${who} sat out` : hits ? "" : e.agent === "CrawlerBot" ? "CrawlerBot followed every link" : `${who} found nothing`;
+      return { ...l, agents: agent((a) => ({ ...a, state: r.status === "error" ? "failed" : r.status === "skipped" ? "skipped" : "done", requests: r.requests, note: r.note })), feed: text ? say(text) : l.feed };
+    }
+    case "done": return { ...l, stage: "finishing", layers: toLayers(), feed: say("Writing the report") };
+    default: return l;
+  }
+}
+
+/** The best an agent did: proven before suspected, then the most serious. */
+export const bestHit = (a: LiveAgent): LiveHit | null =>
+  [...a.hits].sort((x, y) => Number(!x.reach) - Number(!y.reach) || Number(x.reach !== "source") - Number(y.reach !== "source") || severityRank(x.severity) - severityRank(y.severity))[0] ?? null;
+
+/** The last attack, rebuilt from its saved report, so the screen has it after a restart too. */
+export function pastAttack(r: Report): Live | null {
+  if (!r.agents.length) return null;
+  const agents = r.agents.map((a): LiveAgent => ({
+    name: a.agent, requests: a.requests, note: a.note, state: a.status === "error" ? "failed" : a.status === "skipped" ? "skipped" : "done",
+    hits: r.findings.filter((f) => f.attack && f.by === a.agent).map((f) => ({ id: f.id, title: f.title, severity: f.severity, proven: !!f.reach, reach: f.reach, endpoint: f.endpoint, source: f.source })),
+  }));
+  const found: Record<string, number> = {};
+  r.findings.forEach((f) => { found[f.layer] = (found[f.layer] ?? 0) + 1; });
+  // Newest first is how a feed reads, so what got in goes last here.
+  const weight = (a: LiveAgent) => { const b = bestHit(a); return b?.reach ? 2 : b ? 1 : 0; };
+  const feed = agents.filter((a) => a.state !== "skipped").sort((a, b) => weight(a) - weight(b)).map((a): FeedLine => {
+    const b = bestHit(a), who = shortAgent(a.name);
+    return { at: -1, strong: !!b?.reach, text: b ? (b.reach ? `${who} got in: ${b.title}` : `${who} suspects ${b.title}`) : who === "CrawlerBot" ? "CrawlerBot followed every link" : `${who} found nothing` };
+  });
+  return {
+    startedAt: 0, target: r.target, mode: r.phase === "attack" ? "attacking" : "both", stage: "finishing", layers: r.layers, now: null, doing: "", found, weighed: null,
+    traceable: r.phase === "audit" && r.layers.some((l) => l.id === "source"), url: shortTarget(r.target), agents, feed,
+  };
+}
+
+if (isTauri()) {
+  void listen<string>("argus://event", (m) => {
+    let e: EngineEvent;
+    try { e = JSON.parse(m.payload); } catch { return; }
+    useStore.setState((s) => (s.live ? { live: step(s.live, e, (Date.now() - s.live.startedAt) / 1000) } : s));
   });
 }

@@ -1,205 +1,240 @@
-// Maps the Python engine's JSON report (ScanResult.to_dict) into the GUI view
-// models. This is the bridge between the engine and the UI: drop a report.json
-// (from `argus scan --format json` / `argus report --format json`) into gui/public
-// and the app renders real findings instead of the bundled demo data.
+// Maps the engine's JSON (ScanResult.to_dict, `argus status`, `argus compare`)
+// into what the screens show. Nothing is made up here: a field the engine
+// didn't send stays empty.
 
 import type { Severity } from "./theme";
-import type { Finding } from "./data";
+import { LAYER_NAME, LAYER_ORDER } from "./data";
 
-export interface EngineFinding {
+export type LayerId = string;
+
+export interface Layer {
+  id: LayerId;
+  name: string;
+  /** How much of it there was to look at, and in what unit ("package"). */
+  count: number;
+  unit: string;
+  reached: boolean;
+}
+
+/** Where an attack came in through the source code. */
+export interface SourceRef {
+  file: string;
+  line: number;
+  /** flagged: a rule had already marked this line. handler: the function that serves the
+   *  address. only-match: the one line in the project that fits. */
+  how: "flagged" | "handler" | "only-match" | string;
+  route?: string;
+  /** The finding that marks the same line, if reading the code found it too. */
+  finding?: string;
+}
+
+export interface Finding {
+  id: string;
+  severity: Severity;
   title: string;
-  severity: string;
-  category?: string;
-  detector?: string;
-  description?: string;
-  file?: string | null;
-  line?: number | null;
-  endpoint?: string | null;
-  evidence?: string;
-  exploit?: string;
-  fix?: string;
-  cvss?: number | null;
-  cwe?: string | null;
-  confidence?: string;
-  confirmed?: boolean;
-  poc?: { type?: string; curl?: string; request?: string; response?: string } | null;
-  compliance?: { asvs: string; pci_dss: string; label: string } | null;
-  metadata?: {
-    chain_of?: Array<number | string>;
-    llm_dismissed?: boolean;
-    llm_dismiss_reason?: string;
-    original_severity?: string;
-    llm_dismissal_refused?: boolean;
-    llm_dismissal_refused_reason?: string;
-  } | null;
+  layer: LayerId;
+  /** How deep a proven attack got. null: nothing was proven. */
+  reach: "app" | "source" | null;
+  /** An agent found it by attacking, rather than Argus reading it. */
+  attack: boolean;
+  /** The agent or check that found it. */
+  by: string;
+  cvss: number | null;
+  description: string;
+  impact: string;
+  evidence: string;
+  request: string;
+  response: string;
+  curl: string;
+  fix: string;
+  endpoint: string;
+  file: string;
+  line: number | null;
+  source: SourceRef | null;
+  /** The attack that proved something reading the code had already found. */
+  provenBy: string | null;
+  cwe: string;
+  standards: string[];
+  /** For an attack chain: how many findings it combines. */
+  chainOf: number;
+  aiDismissed: { reason: string; from: string } | null;
+  aiRefused: string;
+  /** Set by the user: "ignored" or "reviewing". */
+  state: "open" | "ignored" | "reviewing";
 }
 
-export interface EngineReport {
-  target: string;
-  phase: string;
-  risk_score: number;
-  risk_band: string;
-  counts: Record<string, number>;
-  findings: EngineFinding[];
-  llm_provider?: string | null;
-  errors?: string[];
+export interface AgentRun {
+  agent: string;
+  status: "complete" | "error" | "skipped";
+  requests: number;
+  findings: number;
+  seconds: number;
+  note: string;
 }
 
-export interface LoadedReport {
+export interface Report {
   target: string;
-  phase: string;
-  riskScore: number;
+  /** Last part of the target: the folder, repository or host. */
+  name: string;
+  phase: "scan" | "attack" | "audit";
+  risk: number;
   band: string;
-  counts: Record<string, number>;
+  layers: Layer[];
   findings: Finding[];
-  provider?: string | null;
-  /** Steps that failed or were skipped during the run (a scanner tool
-   *  missing, the strike phase failing). A report with errors is partial. */
+  agents: AgentRun[];
+  provider: string | null;
+  finishedAt: number | null;
+  seconds: number;
+  /** Steps that failed or were skipped. A report with any is partial. */
   errors: string[];
 }
 
-// Map a detector id to a human agent/source label.
-function detectorToAgent(detector?: string): string {
-  if (!detector) return "Argus";
-  const d = detector.toLowerCase();
-  const map: Record<string, string> = {
-    injector: "Injector", authbreaker: "AuthBreaker", reconbot: "ReconBot",
-    crawlerbot: "CrawlerBot", xsshunter: "XSSHunter", ssrfprober: "SSRFProber",
-    headerpoker: "HeaderPoker", csrfhunter: "CSRFHunter", fileattacker: "FileAttacker",
-    fuzzer: "Fuzzer", racecondition: "RaceCondition", graphqlagent: "GraphQLAgent",
-    websocketagent: "WebSocketAgent", idorhunter: "IDORHunter",
-    mcpsecurity: "MCPSecurity", promptinjection: "PromptInjection", businesslogic: "BusinessLogic",
-    domxss: "DomXSSHunter", authztester: "AuthzTester",
-  };
-  const head = d.split(":")[0];
-  if (map[head]) return map[head];
-  if (d.startsWith("chain:")) return "Attack chain";
-  if (d.startsWith("iac:")) return "IaC scan";
-  if (d.startsWith("supplychain")) return "Supply chain";
-  if (d.startsWith("rule:") || d.startsWith("semgrep")) return "Static scan";
-  if (d.startsWith("secrets")) return "Secret scan";
-  if (d.startsWith("ai-directives")) return "AI-manipulation scan";
-  if (d.startsWith("npm") || d.startsWith("pip")) return "Dependency audit";
-  return "Static scan";
+/* ---- the engine's own shapes, as far as the app reads them ---- */
+export interface EngineFinding {
+  id?: string; title: string; severity: string; detector?: string; description?: string;
+  file?: string | null; line?: number | null; endpoint?: string | null;
+  evidence?: string; exploit?: string; fix?: string; cvss?: number | null; cwe?: string | null;
+  confirmed?: boolean; layer?: string; reach?: string | null;
+  poc?: { curl?: string; request?: string; response?: string } | null;
+  compliance?: { asvs?: string; pci_dss?: string } | null;
+  metadata?: {
+    source?: SourceRef; proven_by?: string; lifecycle_status?: string;
+    chain_of?: unknown[]; llm_dismissed?: boolean; llm_dismiss_reason?: string; original_severity?: string;
+    llm_dismissal_refused?: boolean; llm_dismissal_refused_reason?: string;
+  } | null;
+}
+export interface EngineReport {
+  target: string; phase: string; risk_score: number; risk_band: string; findings: EngineFinding[];
+  layers?: { id: string; name: string; count: number; unit: string; reached?: boolean }[];
+  agents?: { agent: string; status: string; requests: number; findings: number; seconds: number; notes?: string[] }[];
+  llm_provider?: string | null; started_at?: number | null; finished_at?: number | null; errors?: string[];
 }
 
-function locationOf(f: EngineFinding): string {
-  if (f.endpoint) return f.endpoint;
-  if (f.file && f.line) return `${f.file}:${f.line}`;
-  return f.file || "—";
+const AGENT_OF: Record<string, string> = {
+  injector: "Injector", sstiprober: "SSTIProber", authbreaker: "AuthBreaker", reconbot: "ReconBot",
+  crawlerbot: "CrawlerBot", xsshunter: "XSSHunter", ssrfprober: "SSRFProber", headerpoker: "HeaderPoker",
+  csrfhunter: "CSRFHunter", fileattacker: "FileAttacker", fuzzer: "Fuzzer", racecondition: "RaceCondition",
+  graphqlagent: "GraphQLAgent", websocketagent: "WebSocketAgent", idorhunter: "IDORHunter",
+  mcpsecurity: "MCPSecurityAgent", mcpsecurityagent: "MCPSecurityAgent",
+  promptinjection: "PromptInjectionAgent", promptinjectionagent: "PromptInjectionAgent",
+  businesslogic: "BusinessLogicAgent", businesslogicagent: "BusinessLogicAgent",
+  domxss: "DomXSSHunter", domxsshunter: "DomXSSHunter", authztester: "AuthzTester",
+  dataexposure: "DataExposure", dataexposureagent: "DataExposure",
+};
+const CHECK_OF: [RegExp, string][] = [
+  [/^chain/, "Attack chain"], [/^iac/, "Container check"], [/^cicd/, "Pipeline check"], [/^supplychain/, "Supply chain check"],
+  [/^secrets?|^history/, "Secret check"], [/^ai-directives|^directives/, "Hidden instruction check"], [/^semgrep/, "Semgrep"],
+  [/^rule/, "Code rule"], [/^npm|^pip|^osv|^deps|^cargo|^go/, "Dependency check"], [/^license/, "Licence check"],
+  [/^model/, "Model file check"], [/^llm|^deep/, "Model review"], [/^image/, "Image check"], [/^malware|^registry|^package/, "Package check"],
+];
+function foundBy(detector: string): { name: string; agent: boolean } {
+  const d = detector.toLowerCase(), agent = AGENT_OF[d.split(":")[0]];
+  if (agent) return { name: agent, agent: true };
+  return { name: CHECK_OF.find(([re]) => re.test(d))?.[1] ?? "Code check", agent: false };
 }
 
-function coerceSeverity(s: string): Severity {
-  const up = (s || "INFO").toUpperCase();
-  return (["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].includes(up) ? up : "INFO") as Severity;
+const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
+const severity = (s: string): Severity => { const up = (s || "").toUpperCase(); return (SEVERITIES.includes(up) ? up : "INFO") as Severity; };
+export const severityRank = (s: Severity): number => SEVERITIES.indexOf(s);
+const WORDS: Record<Severity, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low", INFO: "Note" };
+export const severityWord = (s: Severity): string => WORDS[s];
+
+/** The last meaningful part of a path, repository address or URL. */
+export function shortTarget(target: string): string {
+  const t = target.trim().replace(/[\\/]+$/, "");
+  try { if (/^https?:\/\//i.test(t)) { const u = new URL(t); return u.pathname.length > 1 ? u.pathname.split("/").pop()!.replace(/\.git$/, "") : u.host; } } catch { /* not a URL after all */ }
+  return t.split(/[\\/]/).pop()?.replace(/\.git$/, "") || t;
 }
 
-export interface EngineHistoryEntry {
-  target: string;
-  phase: string;
-  finished_at: number | null;
-  risk_score: number;
-  risk_band: string;
-  counts: Record<string, number>;
+/** Path of an address, without the host every row would repeat. */
+export function shortAddress(endpoint: string): string {
+  const m = endpoint.match(/^(?:([A-Z]+)\s+)?https?:\/\/[^/\s]+(\/?.*)$/);
+  return m ? `${m[1] ? m[1] + " " : ""}${m[2] || "/"}` : endpoint;
 }
 
-export interface HistoryEntry {
-  target: string;
-  phase: string;
-  finishedAt: number | null;
-  riskScore: number;
-  band: string;
-  counts: Record<string, number>;
+/** Drop the headers any client sends, so a pasted command shows only what matters. */
+export function shortCurl(curl: string): string {
+  return curl
+    .replace(/ -H '(?:host|accept|accept-encoding|connection|user-agent|content-length): [^']*'/gi, "")
+    .replace(/ -X GET(?= )/, "");
+}
+function shortRequest(req: string): string {
+  return req.split("\n").filter((l) => !/^(?:host|accept|accept-encoding|connection|user-agent|content-length):/i.test(l)).join("\n").trim();
 }
 
-export function mapHistory(json: EngineHistoryEntry[]): HistoryEntry[] {
-  return (json || []).map((e) => ({
-    target: e.target,
-    phase: e.phase,
-    finishedAt: e.finished_at,
-    riskScore: e.risk_score,
-    band: e.risk_band,
-    counts: e.counts || {},
-  }));
-}
-
-export interface ComparisonFinding {
-  title: string;
-  severity: string;
-  category: string;
-  file: string | null;
-  line: number | null;
-  endpoint: string | null;
-}
-
-export interface EngineComparison {
-  old_target: string | null;
-  new_target: string;
-  new_findings: ComparisonFinding[];
-  fixed_findings: ComparisonFinding[];
-  unchanged_count: number;
-}
-
-export interface StatusInfo {
-  resolved_provider: string | null;
-  preferred_provider: string;
-  model: string | null;
-  available: boolean;
-  gpu: { vendor: string; name: string; vram_gb: number; detected: boolean };
-  recommended_model: string | null;
-  local_models: string[];
-  scan_defaults: { depth: string };
-  report_defaults: { output_dir: string; format: string };
-  agent_count: number;
-}
-
-export function mapReport(json: EngineReport): LoadedReport {
-  const findings: Finding[] = (json.findings || []).map((f, i) => ({
-    id: i + 1,
-    severity: coerceSeverity(f.severity),
-    name: f.title,
-    endpoint: locationOf(f),
-    agent: detectorToAgent(f.detector),
-    cvss: f.cvss != null ? String(f.cvss) : "—",
-    whatIs: f.description || "",
-    // Prefer a real captured proof-of-concept (Step 2) over generic evidence —
-    // it's a reproducible request/response, not just a matched snippet.
-    request: f.poc?.request || f.evidence || "",
-    // Only a response the engine actually captured. No stand-in text: an
-    // empty pane is honest, an invented "confirmed" line is not.
-    response: f.poc?.response || "",
-    repro: f.poc?.curl || f.exploit || "",
-    fix: f.fix || "",
-    file: f.file,
-    line: f.line,
-    // Bare CWE number ("CWE-89" -> "89") + category, so the GUI can map a
-    // finding to its vulnerability-class eye precisely rather than by title
-    // keyword alone.
-    cwe: f.cwe ? String(f.cwe).replace(/^cwe-/i, "").trim() : null,
-    category: f.category || null,
-    compliance: f.compliance,
-    // Exploit chains carry the list of confirmed findings they compound; expose
-    // the count so the UI can badge them distinctly from atomic findings.
-    chainOf: (f.detector || "").startsWith("chain:") ? (f.metadata?.chain_of?.length ?? 0) : undefined,
-    // The AI triage pass never deletes a finding: one it judged a false
-    // positive arrives downgraded to INFO with its reason, so it stays visible
-    // and overrulable. A refused dismissal (manipulation suspected) says why.
-    aiDismissed: f.metadata?.llm_dismissed
-      ? { reason: f.metadata.llm_dismiss_reason || "", originalSeverity: f.metadata.original_severity || "" }
-      : undefined,
-    aiDismissalRefused: f.metadata?.llm_dismissal_refused
-      ? f.metadata.llm_dismissal_refused_reason || "Argus refused an AI dismissal of this finding."
-      : undefined,
-  }));
-
+export function mapFinding(f: EngineFinding, i: number): Finding {
+  const m = f.metadata ?? {}, by = foundBy(f.detector ?? ""), reach = f.reach === "app" || f.reach === "source" ? f.reach : f.reach === undefined && f.confirmed && f.endpoint ? "app" : null;
+  const state = m.lifecycle_status === "ignored" || m.lifecycle_status === "reviewing" ? m.lifecycle_status : "open";
   return {
-    target: json.target,
-    phase: json.phase,
-    riskScore: json.risk_score,
-    band: json.risk_band,
-    counts: json.counts || {},
-    findings,
-    provider: json.llm_provider,
-    errors: (json.errors || []).filter((e) => typeof e === "string" && e.trim()),
+    id: f.id || `f${i}`, severity: severity(f.severity), title: f.title.trim(),
+    layer: f.layer ?? (f.endpoint && !f.file ? "app" : "source"), reach, attack: by.agent || (!!f.endpoint && !f.file), by: by.name,
+    cvss: f.cvss ?? null, description: (f.description ?? "").trim(), impact: (f.exploit ?? "").trim(), evidence: (f.evidence ?? "").trim(),
+    request: shortRequest(f.poc?.request ?? ""), response: (f.poc?.response ?? "").trim(), curl: f.poc?.curl ?? "", fix: (f.fix ?? "").trim(),
+    endpoint: f.endpoint ?? "", file: f.file ?? "", line: f.line ?? null, source: m.source ?? null, provenBy: m.proven_by ?? null,
+    cwe: f.cwe ?? "", standards: [f.compliance?.asvs, f.compliance?.pci_dss].filter((x): x is string => !!x),
+    chainOf: (f.detector ?? "").startsWith("chain:") ? m.chain_of?.length ?? 0 : 0,
+    aiDismissed: m.llm_dismissed ? { reason: m.llm_dismiss_reason ?? "", from: m.original_severity ?? "" } : null,
+    aiRefused: m.llm_dismissal_refused ? m.llm_dismissal_refused_reason || "The code nearby contains text aimed at AI reviewers, so Argus kept this finding." : "",
+    state,
   };
+}
+
+/** Attacks that got in first, then the most serious. */
+export function byWeight(a: Finding, b: Finding): number {
+  const closed = (f: Finding) => (f.state === "ignored" || f.aiDismissed ? 1 : 0), depth = (f: Finding) => (f.reach === "source" ? 0 : f.reach === "app" ? 1 : 2);
+  return closed(a) - closed(b) || Number(!a.reach) - Number(!b.reach) || severityRank(a.severity) - severityRank(b.severity) || depth(a) - depth(b) || (b.cvss ?? 0) - (a.cvss ?? 0);
+}
+
+export function mapReport(j: EngineReport): Report {
+  const findings = (j.findings ?? []).map(mapFinding).sort(byWeight);
+  let layers: Layer[] = (j.layers ?? []).map((l) => ({ id: l.id, name: LAYER_NAME[l.id] ?? l.name, count: l.count, unit: l.unit, reached: !!l.reached }));
+  if (!layers.length) {
+    // An older engine doesn't list its layers: use the ones it found something in.
+    layers = LAYER_ORDER.filter((id) => findings.some((f) => f.layer === id)).map((id) => ({ id, name: LAYER_NAME[id], count: 0, unit: "", reached: false }));
+  }
+  return {
+    target: j.target, name: shortTarget(j.target), phase: j.phase === "attack" || j.phase === "audit" ? j.phase : "scan",
+    risk: j.risk_score ?? 0, band: (j.risk_band ?? "").toLowerCase(), layers, findings,
+    agents: (j.agents ?? []).map((a) => mapAgent(a.agent, a)),
+    provider: j.llm_provider ?? null, finishedAt: j.finished_at ?? null,
+    seconds: j.started_at && j.finished_at ? Math.max(0, j.finished_at - j.started_at) : 0,
+    errors: (j.errors ?? []).filter((e) => typeof e === "string" && e.trim() !== ""),
+  };
+}
+
+export function mapAgent(agent: string, a: { status: string; requests: number; findings: number; seconds: number; notes?: string[] }): AgentRun {
+  const note = (a.notes?.[0] ?? "").trim(), skipped = a.status === "skipped" || (a.requests === 0 && a.findings === 0);
+  return {
+    agent, status: a.status === "error" ? "error" : skipped ? "skipped" : "complete",
+    requests: a.requests ?? 0, findings: a.findings ?? 0, seconds: a.seconds ?? 0,
+    note: plainNote(note),
+  };
+}
+
+/** Why an agent sent nothing, in plain words. Unknown notes are shown as they are. */
+function plainNote(note: string): string {
+  if (/second identity|--auth-b/i.test(note)) return "Needs two test accounts to compare";
+  if (/no llm provider/i.test(note)) return "Needs a model to reason with";
+  const missing = note.match(/^no (.+?) endpoints?(?:\(s\))?(?: found| detected| discovered)?$/i);
+  if (missing) return `No ${missing[1]} address in this app`;
+  const s = note.replace(/^skipped\s*[—:-]*\s*/i, "").replace(/\s+—\s+/g, ", ");
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
+}
+
+export interface HistoryEntry { target: string; phase: string; finishedAt: number | null; risk: number; band: string }
+export const mapHistory = (j: { target: string; phase: string; finished_at: number | null; risk_score: number; risk_band: string }[]): HistoryEntry[] =>
+  j.map((e) => ({ target: e.target, phase: e.phase, finishedAt: e.finished_at, risk: e.risk_score, band: e.risk_band }));
+
+export interface ComparedFinding { title: string; severity: string; file: string | null; line: number | null; endpoint: string | null }
+export interface Comparison { old_target: string | null; new_target: string; new_findings: ComparedFinding[]; fixed_findings: ComparedFinding[]; unchanged_count: number }
+/** Whether a finding is one the last scan of the same target didn't have. */
+export const isNew = (f: Finding, c: Comparison | null): boolean =>
+  !!c && c.old_target === c.new_target && c.new_findings.some((n) => n.title === f.title && (n.file ?? "") === f.file && (n.line ?? null) === f.line && (n.endpoint ?? "") === f.endpoint);
+
+export interface Status {
+  resolved_provider: string | null; preferred_provider: string; model: string | null; available: boolean;
+  gpu: { vendor: string; name: string; vram_gb: number; detected: boolean };
+  recommended_model: string | null; local_models: string[];
+  scan_defaults: { depth: string }; report_defaults: { output_dir: string; format: string };
+  agent_count: number; unavailable_agents?: string[];
 }
