@@ -1,151 +1,76 @@
-// Settings, in the ledger's own idiom: dotted-leader rows, lit choices as
-// text, a bare line for the key. No cards — see DESIGN.md.
+// Settings: four slabs, one per decision, each lined up with a slice of the core.
 
-import { useEffect, useState } from "react";
-import { C, RF, FONT } from "../theme";
-import { PROVIDERS } from "../data";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { useWidth } from "../parts";
 import { useStore } from "../store";
-
-const CLOUD_IDS = new Set(["groq", "gemini", "claude", "openrouter"]);
+import { AGENTS, DEPTHS, PROVIDERS } from "../data";
+import { getStage } from "../scene/stage";
+import { tintCss } from "../scene/gl";
 
 export function Settings() {
-  const s = useStore();
-  const [keyInput, setKeyInput] = useState("");
+  const s = useStore(), w = useWidth(), ex = w - 1440, st = s.status;
+  const [key, setKey] = useState(""), [saved, setSaved] = useState(false), [path, setPath] = useState<string | null>(null);
+  useEffect(() => { void useStore.getState().loadStatus(); }, []);
+  useLayoutEffect(() => {
+    const g = getStage();
+    g.onFrame = null;
+    g.core.setModel({ layers: ["app", "source", "deps", "tools"], marks: [] });
+    g.show("core"); g.core.gaps([0.72, 1, 1]); g.core.dims(() => 0);
+    g.fade({ left: 900 + 0.58 * ex, right: 0 });
+    g.pose({ x: 1186 + 0.79 * ex, y: 490, z: 1, el: 18, yaw: 0, sw: 0.9, st: 0 });
+  }, [ex]);
 
-  useEffect(() => {
-    if (s.isDesktop) { s.loadStatus(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.isDesktop]);
-
-  const selectedId = s.provider.toLowerCase();
-  const live = s.isDesktop && s.status;
-  // Ollama's own local API has been observed taking 2+ seconds to answer even
-  // when already running, so a status refresh here is a real multi-second
-  // wait — without surfacing it, every provider switch looked like a freeze.
-  const busy = s.statusLoading || s.savingModel || s.savingKey;
-
+  const id = st?.preferred_provider ?? "local", p = PROVIDERS.find((x) => x.id === id) ?? PROVIDERS[0], local = p.id === "local", active = st?.resolved_provider === p.id;
+  useEffect(() => { setKey(""); setSaved(false); }, [id]);
+  const reach = !st ? "" : s.statusBusy ? "Checking." : active && st.available ? "Connected." : active ? "It’s set up, but not answering."
+    : local ? "Ollama isn’t answering on this computer." : "It needs a key.";
+  const away = new Set(st?.unavailable_agents ?? []), ready = st ? st.agent_count - away.size : 0;
+  const off = !s.desktop || s.statusBusy;
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: "38px 40px 60px", height: "100%", overflowY: "auto" }}>
-      <p className="aside" style={{ marginBottom: 4 }}>
-        Which mind reasons over what the eyes find.
-      </p>
-      {busy && (
-        <p style={{ fontFamily: FONT.code, fontSize: 11, letterSpacing: "0.1em", color: "var(--bone-dim)", display: "flex", alignItems: "center", gap: 8, margin: "10px 0 0" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: RF.clay, animation: "argusPulse 1.2s ease-in-out infinite" }} />
-          REFRESHING…
-        </p>
-      )}
-
-      <div className="leader" style={{ alignItems: "baseline", marginTop: 22 }}>
-        <span className="k" style={{ paddingTop: 4 }}>Provider</span>
-        <div style={{ flex: 1, display: "flex", flexWrap: "wrap", rowGap: 4 }}>
-          {PROVIDERS.map((p, i) => (
-            <span key={p.id}>
-              {i > 0 && <span className="pick-sep">/</span>}
-              <button className={`pick${selectedId === p.id ? " on" : ""}`} style={{ fontSize: 16 }} onClick={() => s.setProvider(p.id)}>
-                {p.name}
-              </button>
-            </span>
-          ))}
+    <>
+      <h1 className="sr">Settings</h1>
+      <section className="st2" style={tintCss(0, 4)}>
+        <h2>Who does the thinking</h2>
+        <div>
+          <div className="op" role="group" aria-label="Model provider">{PROVIDERS.map((x) => <button key={x.id} aria-pressed={x.id === id} disabled={!s.desktop} onClick={() => void s.setProvider(x.id)}>{x.name}</button>)}</div>
+          <p>{p.note} <span role="status">{reach}</span> {st && <button className="lk" disabled={off} onClick={() => void s.loadStatus()}>Check again</button>}</p>
         </div>
-      </div>
-
-      {CLOUD_IDS.has(selectedId) && (
-        <div style={{ padding: "8px 0 4px" }}>
-          <label style={{ display: "block", fontFamily: FONT.code, fontSize: 10, letterSpacing: "0.17em", textTransform: "uppercase", color: "var(--bone-dim)", marginBottom: 8 }}>
-            {selectedId} api key
-          </label>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
-            <input
-              className="line-input"
-              style={{ flex: 1 }}
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder={`${selectedId} key`}
-              type="password"
-            />
-            <button className="pick on" style={{ fontSize: 15 }} disabled={!s.isDesktop || s.savingKey || !keyInput.trim()}
-              onClick={async () => { await s.saveProviderKey(selectedId, keyInput); setKeyInput(""); }}>
-              {s.savingKey ? "saving…" : "save"}
-            </button>
+      </section>
+      <section className="st2" style={tintCss(1, 4)}>
+        <h2>{local ? "Which model" : `${p.name} key`}</h2>
+        {local ? (
+          <div>
+            {st?.local_models.length ? <div className="op models" role="group" aria-label="Local model">{st.local_models.slice(0, 7).map((m) => <button key={m} aria-pressed={m === st.model} disabled={off} onClick={() => void s.setModel(m)}>{m}</button>)}</div> : null}
+            <p>{!st ? "" : !st.local_models.length ? <>No local models found. {st.recommended_model ? <>With Ollama running, <code>ollama pull {st.recommended_model}</code> gets one that suits this graphics card.</> : "Install Ollama and pull one, or pick another provider."}</>
+              : st.recommended_model && !st.local_models.includes(st.recommended_model) ? <>This graphics card has room for <code>{st.recommended_model}</code>.</> : `${st.local_models.length} installed.`}</p>
           </div>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); void s.saveKey(p.id, key).then((ok) => { if (ok) { setKey(""); setSaved(true); } }); }}>
+            <div className="keyrow"><input className="inp" type="password" autoComplete="off" aria-label={`${p.name} key`} value={key} placeholder={active ? "Saved. Type a new one to replace it" : "Paste it here"} disabled={!s.desktop} onChange={(e) => { setKey(e.target.value); setSaved(false); }} /><button className="alt" disabled={off || !key.trim()}>Save</button></div>
+            <p>{saved ? "Saved. " : ""}It stays in a file on this computer and is only sent to {p.name}.</p>
+          </form>
+        )}
+      </section>
+      <section className="st2" style={tintCss(2, 4)}>
+        <h2>How closely to read</h2>
+        <div>
+          <div className="op" role="group" aria-label="How closely to read">{DEPTHS.map((d) => <button key={d.id} aria-pressed={d.id === s.depth} onClick={() => s.setDefaultDepth(d.id)}>{d.name}</button>)}</div>
+          <p>{DEPTHS.find((d) => d.id === s.depth)!.note} New scans start with this.</p>
         </div>
-      )}
-
-      <div className="leader">
-        <span className="k">Reach</span>
-        <span className="dots" />
-        <button className="pick" style={{ fontSize: 15 }} disabled={!s.isDesktop} onClick={() => s.testConnection()}>test connection</button>
-      </div>
-      {s.connectionTestResult && (
-        <p style={{ fontFamily: FONT.ui, fontSize: 13.5, color: s.connectionTestResult === "ok" ? RF.patina : C.crimson, margin: "-4px 0 0" }}>
-          {s.connectionTestResult === "ok" ? "Reachable." : s.connectionTestResult === "needs-key" ? "Selected — add an API key above to activate it." : "Configured but unreachable."}
-        </p>
-      )}
-
-      {live && (
-        <>
-          <p className="aside" style={{ marginTop: 30, marginBottom: 4 }}>
-            The engine itself.
-          </p>
-          <div className="leader">
-            <span className="k">GPU</span><span className="dots" />
-            <span className={`v${s.status!.gpu.detected ? " gold" : ""}`} style={{ fontSize: 16 }}>
-              {s.status!.gpu.detected ? `${s.status!.gpu.name} · ${s.status!.gpu.vram_gb} GB` : "none detected"}
-            </span>
+      </section>
+      <section className="st2" style={tintCss(3, 4)}>
+        <h2>This computer</h2>
+        {!s.desktop ? <p>These settings belong to the desktop app. This is the interface on its own.</p> : (
+          <div className="kv">
+            <b>Graphics card</b><span>{!st ? "" : st.gpu.detected ? `${st.gpu.name}, ${st.gpu.vram_gb} GB` : "None that can run a model"}</span>
+            <b>Agents ready</b><span>{st ? `${ready} of ${st.agent_count}${away.size ? `. ${AGENTS.filter((a) => away.has(a)).join(", ")} needs the browser add-on` : ""}` : ""}</span>
+            <b>Reports go to</b><span title={st?.report_defaults.output_dir}>The scanned folder, or <code>{st?.report_defaults.output_dir}</code></span>
+            <b>Engine</b>{path === null ? <span className="eng">{s.cliPath ? <code title={s.cliPath}>{s.cliPath}</code> : s.engine === "missing" ? "Not found" : "Built in"}<button className="lk" onClick={() => setPath(s.cliPath ?? "")}>Change</button>{s.cliPath && <button className="lk" onClick={() => void s.clearCliPath()}>Use the built-in one</button>}</span>
+              : <form className="eng" onSubmit={(e) => { e.preventDefault(); void s.setCliPath(path.trim()).then((ok) => ok && setPath(null)); }}><input className="inp" aria-label="Path to argus" autoFocus value={path} placeholder="Full path to argus" spellCheck={false} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setPath(null); }} /><button className="lk" disabled={!path.trim()}>Save</button><button className="lk" type="button" onClick={() => setPath(null)}>Cancel</button></form>}
           </div>
-          <div className="leader">
-            <span className="k">Active model</span><span className="dots" />
-            <span className="v" style={{ fontFamily: FONT.code, fontSize: 15 }}>
-              {s.status!.resolved_provider ? (s.status!.model ?? "—") : "none — deterministic scan only"}
-            </span>
-          </div>
-          {s.status!.recommended_model && (
-            <div className="leader">
-              <span className="k">Recommended</span><span className="dots" />
-              <span className="v" style={{ fontFamily: FONT.code, fontSize: 15 }}>{s.status!.recommended_model}</span>
-            </div>
-          )}
-          <div className="leader">
-            <span className="k">Default depth</span><span className="dots" />
-            <span className="v" style={{ fontSize: 16 }}>{capitalize(s.status!.scan_defaults.depth)}</span>
-          </div>
-          <div className="leader">
-            <span className="k">Agents available</span><span className="dots" />
-            <span className="v gold" style={{ fontSize: 20 }}>{s.status!.agent_count}</span>
-          </div>
-          <div className="leader">
-            <span className="k">Reports saved to</span><span className="dots" />
-            <span className="v" style={{ fontFamily: FONT.code, fontSize: 12.5 }}>{s.status!.report_defaults.output_dir}</span>
-          </div>
-
-          {s.status!.local_models.length > 0 && (
-            <>
-              <p className="aside" style={{ marginTop: 26, marginBottom: 10 }}>Installed local models.</p>
-              <div style={{ borderTop: "1px solid var(--rule)" }}>
-                {s.status!.local_models.map((m) => {
-                  const active = s.status!.model === m;
-                  return (
-                    <button key={m} disabled={s.savingModel} onClick={() => s.setLocalModel(m)} style={{
-                      display: "flex", alignItems: "baseline", gap: 12, width: "100%", textAlign: "left",
-                      background: "none", border: "none", borderBottom: "1px solid var(--rule)",
-                      padding: "9px 0", cursor: s.savingModel ? "wait" : "pointer",
-                    }}>
-                      <span style={{ fontFamily: FONT.code, fontSize: 9.5, color: active ? RF.clay : "var(--bone-dim)" }}>{active ? "●" : "○"}</span>
-                      <span style={{ fontFamily: FONT.code, fontSize: 13, color: active ? "var(--bone)" : "var(--bone-dim)" }}>{m}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {s.modelSaveError && (
-                <p style={{ fontFamily: FONT.ui, fontSize: 12.5, color: C.crimson, marginTop: 10 }}>{s.modelSaveError}</p>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </div>
+        )}
+      </section>
+      {s.settingsError && <p className="warn seterr" role="alert">{s.settingsError}</p>}
+    </>
   );
 }
-
-function capitalize(s: string): string { return s.charAt(0).toUpperCase() + s.slice(1); }
