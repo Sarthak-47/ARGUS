@@ -10,6 +10,7 @@ LLM-in-the-loop version layers on top of this without changing callers.
 from __future__ import annotations
 
 import asyncio
+import time
 
 import httpx
 
@@ -118,6 +119,7 @@ async def run_attack_async(
     rate_limit: float | None = None,
     request_log_path: str | None = None,
     on_event=None,
+    on_progress=None,
     seed_endpoints=None,
     auth=None,
     identity_b=None,
@@ -140,6 +142,10 @@ async def run_attack_async(
     (agent, method, url, status, latency_ms, timestamp) once the run
     completes — for diagnosing a false positive or a slow run without
     manually re-probing candidate paths by hand.
+
+    ``on_progress(kind, data)`` gets structured progress for a UI: ``plan`` (the
+    agents in running order), ``agent-start``, ``requests``, ``finding`` and
+    ``agent-finish``. Agents run one at a time.
 
     Returns (findings, reports, discovered_endpoints).
     """
@@ -174,6 +180,7 @@ async def run_attack_async(
                 callback=callback,
                 provider=provider,
                 on_event=on_event,
+                on_progress=on_progress,
                 identity_a=auth,
                 identity_b=identity_b,
             )
@@ -196,9 +203,11 @@ async def run_attack_async(
                     ctx.add_endpoint(ep)
                 ctx.emit("surface", f"seeded {len(seed_endpoints)} endpoint(s) from prior scans")
 
+            order = _select_order(requested_agents, prior)
+            ctx.progress("plan", agents=[ReconBot.name] + [AGENT_REGISTRY[n].name for n in order])
+
             # 1) Recon always first
-            recon = ReconBot()
-            recon_report = await recon.run(ctx)
+            recon_report = await _run_agent(ReconBot(), ctx)
             reports.append(recon_report)
 
             if recon_report.status == "error":
@@ -209,21 +218,41 @@ async def run_attack_async(
                 return ctx.findings, reports, ctx.endpoint_list()
 
             # 2) Ordered post-recon agents
-            order = _select_order(requested_agents, prior)
             for name in order:
-                agent_cls = AGENT_REGISTRY[name]
-                agent = agent_cls()
-                try:
-                    reports.append(await agent.run(ctx))
-                except Exception as exc:  # an agent must never sink the whole run
-                    reports.append(AgentReport(agent=agent.name, status="error", notes=[str(exc)]))
-                    ctx.emit(agent.name, f"agent error: {exc}", "crit")
+                reports.append(await _run_agent(AGENT_REGISTRY[name](), ctx, contain=True))
 
             _write_request_log(ctx, request_log_path)
             return ctx.findings, reports, ctx.endpoint_list()
     finally:
         if callback is not None:
             callback.stop()
+
+
+async def _run_agent(agent, ctx: AttackContext, *, contain: bool = False) -> AgentReport:
+    """Run one agent, timing it and counting only its own requests.
+
+    With ``contain`` an exception becomes an ``error`` report, so one agent can
+    never sink the whole run.
+    """
+    ctx.begin(agent.name)
+    ctx.progress("agent-start")
+    started = time.monotonic()
+    try:
+        report = await agent.run(ctx)
+    except Exception as exc:
+        if not contain:
+            raise
+        report = AgentReport(agent=agent.name, status="error", notes=[str(exc)])
+        ctx.emit(agent.name, f"agent error: {exc}", "crit")
+    # Agents fill this in from the context's running total, which is every
+    # agent's requests so far. Only the difference is this one's work.
+    report.requests_sent = ctx.running_requests
+    report.seconds = time.monotonic() - started
+    if not report.notes and ctx.last_note:
+        report.notes = [ctx.last_note]
+    ctx.progress("agent-finish", **{k: v for k, v in report.to_dict().items() if k != "agent"},
+                 addresses=len(ctx.endpoints))
+    return report
 
 
 def _write_request_log(ctx: AttackContext, path: str | None) -> None:

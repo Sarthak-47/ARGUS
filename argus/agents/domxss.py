@@ -80,7 +80,7 @@ class DomXSSHunter(BaseAgent):
                         fired = await page.evaluate(_CHECK_JS)
                     except Exception:
                         continue
-                    ctx.requests_sent += 1
+                    ctx.count_request()
                     if fired:
                         confirmed += 1
                         ctx.report(Finding(

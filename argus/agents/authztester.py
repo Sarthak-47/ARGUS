@@ -128,10 +128,10 @@ class AuthzTester(BaseAgent):
         async with ctx.semaphore:
             try:
                 resp = await client.get(url, timeout=15.0)
-                ctx.requests_sent += 1
+                ctx.count_request()
                 return resp
             except httpx.HTTPError:
-                ctx.requests_sent += 1
+                ctx.count_request()
                 return None
 
     def _candidates(self, ctx: AttackContext):

@@ -56,6 +56,11 @@ class AgentReport:
     findings: int = 0
     status: str = "complete"          # queued | running | complete | error
     notes: list[str] = field(default_factory=list)
+    seconds: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"agent": self.agent, "status": self.status, "requests": self.requests_sent,
+                "findings": self.findings, "seconds": round(self.seconds, 1), "notes": self.notes}
 
 
 class AttackContext:
@@ -74,6 +79,7 @@ class AttackContext:
         callback=None,
         provider=None,
         on_event: Callable[[str, str, str], None] | None = None,
+        on_progress: Callable[[str, dict], None] | None = None,
         identity_a=None,
         identity_b=None,
     ):
@@ -98,6 +104,13 @@ class AttackContext:
         self.provider = provider                       # BaseProvider | None — LLM access for agents
         self.semaphore = asyncio.Semaphore(concurrency)
         self._on_event = on_event
+        # Structured progress for a UI: which agent is working, how many
+        # requests it has sent, what it found. The orchestrator owns `running`.
+        self._on_progress = on_progress
+        self.running: str | None = None
+        self.last_note = ""
+        self._running_base = 0
+        self._last_tick = 0.0
         self.requests_sent = 0
         # A hard ceiling on total requests against the target, independent of
         # concurrency (which only bounds how many run *at once*, not how many
@@ -159,11 +172,35 @@ class AttackContext:
         # exploit chains from unproven links and told the user "confirmed".
         finding.confirmed = finding.confidence == "high"
         self.findings.append(finding)
+        self.progress("finding", finding=finding)
         self.emit(finding.detector, f"{finding.title}", "crit"
                   if finding.severity in (Severity.CRITICAL, Severity.HIGH) else "ok")
 
+    # ----- structured progress -----
+    def progress(self, kind: str, **data: Any) -> None:
+        """Tell the UI something happened. Never affects the attack itself."""
+        if self._on_progress:
+            self._on_progress(kind, {"agent": self.running, **data})
+
+    def begin(self, agent: str) -> None:
+        self.running, self._running_base, self.last_note = agent, self.requests_sent, ""
+
+    @property
+    def running_requests(self) -> int:
+        """Requests sent by the agent working now (not the whole run)."""
+        return self.requests_sent - self._running_base
+
+    def count_request(self) -> None:
+        """Count one request, reporting progress a few times a second at most."""
+        self.requests_sent += 1
+        now = time.monotonic()
+        if self._on_progress and now - self._last_tick >= 0.2:
+            self._last_tick = now
+            self.progress("requests", requests=self.running_requests, total=self.requests_sent)
+
     def emit(self, agent: str, text: str, sev: str = "ok") -> None:
         """Push a line to the live feed (agent, text, severity tag)."""
+        self.last_note = text
         if self._on_event:
             self._on_event(agent.upper(), text, sev)
 
@@ -209,7 +246,7 @@ class BaseAgent:
             sent_at = time.monotonic()
             try:
                 resp = await ctx.client.request(method, url, **kwargs)
-                ctx.requests_sent += 1
+                ctx.count_request()
                 if ctx.log_requests:
                     ctx.request_log.append({
                         "agent": self.name, "method": method, "url": url,
@@ -219,7 +256,7 @@ class BaseAgent:
                     })
                 return resp
             except httpx.HTTPError as exc:
-                ctx.requests_sent += 1
+                ctx.count_request()
                 if ctx.log_requests:
                     ctx.request_log.append({
                         "agent": self.name, "method": method, "url": url,

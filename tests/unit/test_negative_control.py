@@ -108,7 +108,7 @@ def test_only_high_confidence_agent_findings_count_as_confirmed():
 
     ctx = AttackContext.__new__(AttackContext)
     ctx.findings = []
-    ctx._on_event = None
+    ctx._on_event = ctx._on_progress = None
     for conf in ("high", "medium", "low"):
         ctx.report(Finding(title=conf, severity=Severity.HIGH, category="x", detector="t", confidence=conf))
     assert [f.confirmed for f in ctx.findings] == [True, False, False]
