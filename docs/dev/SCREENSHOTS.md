@@ -43,26 +43,18 @@ build looks for one.
 2. Start the GUI dev server: `cd gui && npm run dev` (or via the Claude Code preview
    tool using the `argus-gui` launch config).
 
-3. Open `http://localhost:5173`, navigate to **Reports** — it renders the dropped-in
-   report immediately (no click needed beyond selecting the tab).
+3. Open `http://localhost:5173`. Overview, Findings and Code show the dropped-in
+   report straight away. Nothing scrolls, so a 1440 by 900 window holds each
+   screen whole.
 
-4. For the best screenshot: the report table is wider than a typical browser
-   screenshot capture width. Either widen the browser window substantially before
-   capturing, or apply `document.body.style.zoom = '0.65'` via devtools console to
-   fit the full table (severity, title, endpoint, agent, CVSS columns) into frame.
-
-5. Also worth capturing: **Live Attack** screen during an actual `argus attack --url
-   <demo-server-url>` run (shows the real-time agent feed), and **Dashboard** after
-   a couple of real scans have populated the risk-trend graph (`argus history`
-   needs 2+ real scan runs saved via the CLI, not just the dropped-in report.json,
-   to show a trend line).
+4. Live attack needs the native app and a running target: start a scan of a local
+   folder with an address to attack, and capture it once an agent has got in.
 
 ## Where to use the results
 
-- README: replace/augment the `docs/assets/hero-banner.svg` hero with a real
-  screenshot in the "Desktop GUI" section.
+- README: the `docs/assets/app-*.jpg` images in the "Desktop GUI" section, one
+  light and one dark of each.
 - Launch posts (`docs/launch/` drafts, if kept, or wherever they were saved):
-  attach alongside `docs/assets/social-preview.png`.
-- Keep exported PNGs under `docs/assets/` (e.g. `screenshot-reports.png`,
-  `screenshot-live-attack.png`) — small enough not to bloat the repo, and this
-  keeps every visual asset in one place.
+  attach alongside `website/assets/og-image.jpg`.
+- Keep them under `docs/assets/` as JPGs, small enough not to bloat the repo.
+  Check that no path in the picture shows your user name.

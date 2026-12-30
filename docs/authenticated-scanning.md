@@ -15,7 +15,7 @@ argus audit /path/to/repo --auth .argus-auth.toml
 ```
 
 Because every attack agent — and ReconBot's crawl — issues requests through
-one shared HTTP client, applying auth once means the **whole 18-agent swarm**
+one shared HTTP client, applying auth once means the **whole 21-agent swarm**
 acts as the logged-in user. Credentials are never echoed into a captured
 proof-of-concept; the `Authorization`/`Cookie` headers are redacted.
 

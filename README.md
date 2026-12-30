@@ -1,13 +1,16 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.svg" alt="ARGUS — Panoptes, the guard that does not sleep" width="100%"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/banner-dark.jpg">
+  <img src="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/banner-light.jpg" alt="Argus. See how far an attack gets." width="100%">
+</picture>
 
 [![CI](https://github.com/Sarthak-47/ARGUS/actions/workflows/ci.yml/badge.svg)](https://github.com/Sarthak-47/ARGUS/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Sarthak-47/ARGUS?label=release&color=C9A227)](https://github.com/Sarthak-47/ARGUS/releases/latest)
-[![PyPI](https://img.shields.io/pypi/v/argus-panoptes?color=C9A227)](https://pypi.org/project/argus-panoptes/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-C9A227.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-C9A227.svg)](https://www.python.org)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-C9A227.svg)](CONTRIBUTING.md)
+[![Latest release](https://img.shields.io/github/v/release/Sarthak-47/ARGUS?label=release&color=FF4A1C)](https://github.com/Sarthak-47/ARGUS/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/argus-panoptes?color=FF4A1C)](https://pypi.org/project/argus-panoptes/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-FF4A1C.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-FF4A1C.svg)](https://www.python.org)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-FF4A1C.svg)](CONTRIBUTING.md)
 
 **[View the website →](https://sarthak-47.github.io/ARGUS/)**
 
@@ -123,10 +126,12 @@ argus scan <path> --deep                  # + full LLM free-form review of high-
 argus scan <path> --taint                 # + LLM taint-tracing: only complete source-to-sink flows
 argus scan --targets-file repos.txt       # scan every target in a file, one aggregate summary
 argus attack --url http://localhost:3000  # Phase 2 — attack a running app
-argus audit <repo-url>                    # Phase 1 + Phase 2
+argus audit <repo-url>                    # Phase 1 + Phase 2 (starts the app in Docker)
+argus audit . --url http://localhost:3000 # Phase 1 + Phase 2 against an app you already have running
 argus fix <path>                          # generate patches for fixable findings (dry-run)
 argus fix <path> --apply                  # write the patches to disk
 argus fix <path> --apply --pr             # + commit to a branch, push, and open a GitHub PR
+argus fix <path> --finding <id>           # rewrite the lines behind one finding (add --apply to save, --undo to put it back)
 argus report --format html                # export the last scan (html|json|markdown|sarif|sbom|vex|jira|pdf)
 argus history                             # risk-score trend across past scans
 argus compare                             # what's new/fixed since the last scan
@@ -222,7 +227,7 @@ outside a `pull_request` event, so it's safe to leave on unconditionally.
 
 Most real apps hide their interesting surface behind a login, so an
 unauthenticated scan only sees the doormat. Give Argus a session and the whole
-18-agent swarm — including ReconBot's crawl — acts as the logged-in user:
+21-agent swarm — including ReconBot's crawl — acts as the logged-in user:
 
 ```bash
 argus attack --url http://localhost:3000 --auth .argus-auth.toml
@@ -268,10 +273,10 @@ its full surface tested.
 Running Argus on your repo? Let people know — drop this in your own README:
 
 ```markdown
-[![Scanned by Argus](https://img.shields.io/badge/security-scanned%20by%20Argus-C9A227)](https://github.com/Sarthak-47/ARGUS)
+[![Scanned by Argus](https://img.shields.io/badge/security-scanned%20by%20Argus-FF4A1C)](https://github.com/Sarthak-47/ARGUS)
 ```
 
-[![Scanned by Argus](https://img.shields.io/badge/security-scanned%20by%20Argus-C9A227)](https://github.com/Sarthak-47/ARGUS)
+[![Scanned by Argus](https://img.shields.io/badge/security-scanned%20by%20Argus-FF4A1C)](https://github.com/Sarthak-47/ARGUS)
 
 It's a static badge (Argus has no hosted backend to poll for live status), so it
 signals "we run Argus here," not a real-time pass/fail — pair it with the
@@ -317,7 +322,7 @@ an obvious vulnerable pattern *before* it ever lands in git history. Add to your
 ```yaml
 repos:
   - repo: https://github.com/Sarthak-47/ARGUS
-    rev: v1.3.0
+    rev: v1.4.0
     hooks:
       - id: argus            # blocks on HIGH+ findings (use `argus-strict` for MEDIUM+)
 ```
@@ -355,16 +360,30 @@ than guess what's yours and what's the patch.
 
 ## Desktop GUI
 
-A React + Vite + Tauri desktop app in a "keeper's watch-ledger" visual language — a cool-graphite
-ground, a single old-gold accent, grave red reserved for critical findings only, Bodoni Moda and
-IBM Plex Mono carrying the structure through dotted leaders instead of cards. Three pinned screens
-— **I · The Watch** (posture of the estate, and the hundred eyes), **II · Set the Watch** (commission
-a sweep), **III · The Register** (every finding, with evidence and a fix) — plus Live Attack,
-Settings, and Code View. The hundred eyes on The Watch are a rotating field bound to the real
-vulnerability classes Argus checks for: shut for nothing found, grave and alternating red for
-something caught. Inside the native app it **invokes the Python engine directly** to run real scans;
-in the browser dev build it renders a dropped-in `argus scan --format json` result at
-`gui/public/report.json`.
+Your project is drawn as one solid core, cut into the layers it really has: running app, source
+code, dependencies, AI models, container, pipeline, and editor and AI setup. Every attack that got
+in is a hole drilled through them, as deep as Argus could prove it went.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/app-attack-dark.jpg">
+  <img src="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/app-attack-light.jpg" alt="Live attack: 21 agents boring into the running app, one through to the source code" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/app-findings-dark.jpg">
+  <img src="https://raw.githubusercontent.com/Sarthak-47/ARGUS/main/docs/assets/app-findings-light.jpg" alt="Findings: one hole opened up, with the request, the reply and the line that let it in" width="100%">
+</picture>
+
+- **Overview**: the whole core, with every hole and every problem found by reading.
+- **Live attack**: each agent boring in as it runs, and where it was stopped.
+- **Findings**: one hole, layer by layer. What was sent, what came back, and the line behind it.
+- **Code**: has your model write a change, shows it to you, saves it when you say so, and can undo it.
+- **New scan** and **Settings**.
+
+There are two themes, Vermilion and Night. Both screenshots are real runs against a small broken test
+app. Argus ships with no sample data: every screen shows what the engine found, or says there is
+nothing yet. Inside the native app it **runs the Python engine directly**; the browser dev build shows
+an `argus scan --format json` result placed at `gui/public/report.json`.
 
 ```bash
 cd gui
@@ -423,11 +442,11 @@ machine through Ollama.
 - ✅ **Workflow**: scan history + trend (`argus history`), scan-to-scan diff (`argus compare`),
   finding lifecycle/suppression (`argus suppress`), Slack/Discord webhook notifications.
 - ✅ **`argus demo`**: zero-setup showcase against a bundled vulnerable app.
-- ✅ **GUI**: six screens (Dashboard with a live risk-trend graph, New Scan, Live Attack, Reports,
-  CodeView, Settings) rendering real engine data, including captured PoCs.
+- ✅ **GUI**: six screens (Overview, New scan, Live attack, Findings, Code, Settings) rendering real
+  engine data, including captured PoCs and one-finding fixes you can undo.
 - ✅ **Desktop shell**: Tauri 2.0 wraps the GUI as a real native app that invokes the Python engine
   directly (real scans, not just dropped-in JSON). `desktop-release.yml` builds Windows/macOS
-  (Apple Silicon)/Linux installers on tag; v0.1.0–v1.3.0 published. Ships with no demo
+  (Apple Silicon)/Linux installers on tag; v0.1.0–v1.4.0 published. Ships with no demo
   data — every screen shows real engine output or an honest empty/first-run state.
 - ✅ **CI-ready**: SARIF output, `--fail-on`, per-rule policy gating (`.argus-policy.toml`),
   GitHub Action, Docker image, green test suite (730+ tests).
@@ -457,26 +476,15 @@ real bugs: `argus demo`'s advertised `INJECTOR:SQLI-ERROR` output wasn't
 actually firing until the ground truth exposed it, and a category mismatch was
 silently hiding a real detection.
 
-Numbers as of v1.1.0, run against real Docker targets on GitHub's own runners
-— not smoothed over: `argus_demo` **100%** (14/14 — the fully self-contained
-case), `juice_shop` **14–29%** (1–2/7, varies run to run — see below),
-`dvwa` **33%** (2/6), `vampi` **20%** (1/5). Every gap here is a *known,
-documented* one, not a mystery:
+The latest published run (v1.3.0, on GitHub's own runners, against real Docker targets):
 
-- **Juice Shop** is an Angular SPA. ReconBot now renders it in a real headless
-  browser to catch client-routed pages and XHR/fetch calls a static crawl
-  can't see — verified working, and it moved the real score up — but the
-  crawl races Angular's bootstrap time against a network-idle timeout, so it
-  wins on a quiet CI runner and silently falls back to the static-only result
-  on a busy one. A real, reproducible improvement, not a guaranteed one on
-  every single run.
-- **DVWA** needs a rotating CSRF token scraped from the login page (done,
-  verified against a real validating server) *and* a per-session
-  difficulty-level unlock Argus also now does — the score hasn't moved yet on
-  this specific target and the remaining gap is still being root-caused.
-- **VAmPI** is API-only with almost no crawlable HTML; ReconBot now
-  auto-discovers and parses its OpenAPI spec with zero flags, which alone
-  moved this from 0% to 20%.
+| App | Found | Missed |
+|---|---|---|
+| `argus_demo` (bundled) | **14 of 14** | |
+| `dvwa` | **6 of 6** | |
+| `juice_shop` | **3 of 7** | Cross-site scripting, other people's baskets (IDOR), weak tokens, an open API schema |
+| `vampi` | **2 of 5** | Other people's data (BOLA), SQL injection in an API parameter, weak tokens |
+| `clean_spa` (nothing wrong with it) | **0 false alarms** | |
 
 That's the point of a benchmark: it tells you what's actually true, not what
 sounds good, and the full run-by-run history of what changed and why is in
