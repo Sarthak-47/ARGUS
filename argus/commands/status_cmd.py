@@ -65,7 +65,15 @@ def _status_payload() -> dict:
         "scan_defaults": {"depth": settings.default_depth},
         "report_defaults": {"output_dir": settings.output_dir, "format": settings.default_format},
         "agent_count": len(AGENT_REGISTRY),
+        "unavailable_agents": _unavailable_agents(),
     }
+
+
+def _unavailable_agents() -> list[str]:
+    """Agents that cannot run here because something they need isn't installed."""
+    from argus.agents import domxss
+
+    return ["DomXSSHunter"] if domxss.async_playwright is None else []
 
 
 def run_status(fmt: str) -> None:
