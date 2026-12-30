@@ -1,101 +1,78 @@
-# Argus — visual world
+# Argus: how it looks
 
-> **Pinned reference.** This world is fixed by the user's Claude Design file
-> (`Argus.dc.html`, "THE WATCH"). It is the design authority: where this
-> document and personal taste disagree, this document wins. Earlier
-> explorations — terracotta pottery, Ichor/verdigris, glass islands, the
-> dossier — are **anti-reference**. Do not reintroduce them.
+One idea runs through the app and the website: **see how far an attack gets.**
 
-## The world
+## The core
 
-A keeper's watch-ledger. Warm near-black ground, a single old-gold accent, and
-type doing the structural work. It reads as something *kept* — a register
-written up nightly — not as a dashboard.
+Your project is a solid core, cut into flat slices, one for each layer it really
+has. Attacks are streams of dust falling on it. When one gets in, it drills a
+bright hole, and the hole is as deep as the proof goes.
 
-## Palette
+- Slices, top to bottom: running app, source code, dependencies, AI models,
+  container, pipeline, editor and AI setup. A project with three layers has
+  three slices.
+- A bright filled hole got in. A hollow ring is suspected. A pale mark lower
+  down was found by reading, so nothing drilled it.
+- Every mark is a real finding or a real agent. Nothing on the core is
+  decoration, and nothing is invented to fill it.
+- Live attack turns the core on its side and shows each agent's bore, so you can
+  see where each one was stopped.
 
-**Verified against the user's official design handoff** (the
-`design_handoff_argus_security_scanner` bundle exported from Claude Design:
-`Argus.dc.html`, `Argus.html`, `README.md` — the README states the tokens
-explicitly, so this is read, not eyeballed). The ground is cool graphite, not
-warm brown.
+The scene is live 3D (`gui/src/scene/`), and the website uses the same code
+(`gui/site/home.ts`, built with `npm run build:site`). Without WebGL, the
+website draws the core flat.
 
-| Token | Value | Use |
-|---|---|---|
-| `ground` | `#08080A` | page |
-| `ground-raised` | `#131318` | the rare raised plane |
-| `gold` | `#C9A227` | the single accent: numerals, active nav, open eyes, and also `HIGH` severity — not a second alarm colour |
-| `gold-dim` | `#7A6520` | rules, dormant marks |
-| `grave` | `#8E2B20` | `CRITICAL` severity, the one alarm colour |
-| `grave-lit` | `#B4392A` | grave's own "alive" pulse tone (alternates with `grave` on wounded/alarmed eyes) — not a brighter red, the reference never uses one |
-| `grave-panel` | `#2a1215` | inset panel for a grave callout |
-| `bone` | `#EDEAE4` | reading text, and emphasis |
-| `bone-dim` | `#8B8996` | labels, secondary — cool grey, not warm |
-| `bone-dim-2` | `#55545C` | tertiary, darker |
-| `bone-dim-3` | `#6C6A76` | `MEDIUM`/`LOW` severity — bone/dim, not colour |
-| `rule` | `#17171C` | subtle hairline |
-| `rule-strong` | `#23232A` | solid hairline |
-| `rule-dotted` | `#2B2B33` | dotted leader |
-| `shut` | `#4A4954` | closed/asleep eye lids, disabled state |
+It should never look like an eye. The hundred-eyed Argus is where the name comes
+from, not a picture to draw.
 
-No second accent, no severity rainbow beyond gold → grave: only `CRITICAL` is
-oxblood; `HIGH` is gold, `MEDIUM` is bone, `LOW`/`INFO` are dim grey.
+## Colour
+
+Two themes. The choice is kept, and the first visit follows the system.
+
+| Token | Vermilion | Night | Use |
+|---|---|---|---|
+| `--bg` | `#ff4a1c` | `#0a0b1f` | the ground |
+| `--ink` | `#160603` | `#f1f3ff` | text |
+| `--mute` | `#3a0e04` | `#a9aed2` | quieter text |
+| `--dust` | `#160603` | `#93a5ff` | the attack |
+| `--hit` | `#ffffff` | `#ff5a2a` | **an attack that got in, and nothing else in the scene** |
+| `--l0` to `--l3` | `#8f1c06` `#641204` `#3d0a03` `#1b0502` | `#3a47c4` `#292f93` `#17647f` `#eef1ff` | the slices, top to bottom |
+| `--code`, `--codeink` | `#1b0502`, `#ffe3d9` | `#14163a`, `#dfe4ff` | code |
+
+The ground is one flat colour in both themes. Severity is written in words, not
+colour-coded. Text keeps a contrast of at least 4.5 to 1.
 
 ## Type
 
-**Verified, not guessed:** the serif is **Bodoni Moda** (a Didone — dramatic
-thin/thick stroke contrast), not Cormorant Garamond. The mono is **IBM Plex
-Mono**, not JetBrains. Only weights 400 and 500 appear anywhere in the export
-— the Didone's own contrast carries visual weight at large sizes, so a bold
-cut is never needed, even for the masthead or the big posture numeral.
+- **Anybody**, wide and heavy, for titles, layer names and big numbers.
+- **Host Grotesk** for everything you read.
+- **Azeret Mono** for code, requests and commands only.
 
-- **Display / numerals:** Bodoni Moda, wide-tracked caps for the masthead,
-  large and unadorned for figures. Weight 400–500 only.
-- **Labels & meta:** IBM Plex Mono, uppercase, tracking mostly 0.16–0.24em.
-  This is a ledger convention — measurement and record — not a "technical"
-  costume.
-- **Reading text:** Bodoni Moda, comfortable measure, for the register
-  entries and asides.
-- One italic Bodoni aside per screen, in the mythic register.
-- Controls (rare) use the system sans stack, not a named font.
+All three are bundled with the app and the site, so nothing is fetched from a
+font service. No text is smaller than 13 px at 1440 by 900.
 
-## Structure
+## Layout
 
-- Masthead: `A R G U S` wide-tracked serif caps, italic serif tagline beside
-  it, roman-numeral nav right (`I THE WATCH · II SET THE WATCH · III THE
-  REGISTER`), active item underlined in gold.
-- A mono-caps meta rule beneath: date · UTC · keeper on the left, live counts
-  on the right.
-- Three columns on the watch: posture (left), the hundred eyes (centre), the
-  register of events (right).
-- **Dotted leaders** join a mono-caps label to its serif value. The leader is
-  the container; there are no cards.
+- App: a stage 900 units tall that scales with the window. **No screen
+  scrolls**, from 1180 by 760 up. Long lists have pages.
+- A finding is shown as a stack of panels in the slice colours, each joined to
+  its slice on the core.
+- Website: one core stays in place while the page scrolls, and it opens, turns
+  and closes to fit what the text is saying.
 
-## Bans (specific to this world)
+## Motion
 
-Flat and matte throughout. No gradients, no glow, no blur, no rounded
-translucent panels, no drop shadows, no card grids. Structure comes from
-hairline rules, dotted leaders and space.
+Motion shows where something is, or that it is happening: slices part, a bore
+deepens, dust falls. It stops when nothing is changing. With reduced motion on,
+the core holds still and moves in steps.
 
-## The hundred eyes
+## Words
 
-**Verified against the reference's actual `drawSphere`/`eyeGeom` source**, not
-approximated: a canvas field of exactly 100 almond eyes (gold lens, dark
-pupil, quadratic-curve lid, thin pale outline), placed by a Fibonacci-sphere
-projection and slowly rotated (`rot = t * 0.16`) rather than laid flat. Nearer
-eyes (higher local z after rotation) are drawn larger, more opaque, and more
-saturated gold; farther ones dim toward `gold-dim`. Pupils offset toward the
-cursor; each eye blinks on its own randomized timer. Two thin guide rings
-bound the field.
+Plain and short. Say what happened: *got in*, *suspected*, *stopped*, *nothing
+found*. Buttons say what they do: *Write the change*, *Close the hole*, *Undo*.
 
-One eye per vulnerability class the engine checks, in order, for the first
-`VULN_CHECKS.length` — open and gold when clean, grave and alternating
-`grave`/`grave-lit` when that class caught something real. The remaining
-eyes, out to the mythical hundred, are unbound ornament (never a fabricated
-finding) with a small fixed fraction reading as asleep/drowsy for texture. The
-ornament *is* the readout.
+## Leave out
 
-## Voice
-
-Mythic and plain at once: *the watch, sweep, keeper, lulled, grave, the ground,
-posture of the estate, what the eyes saw*. Never cute, never explanatory.
+Gradient text, glows, glass, card grids, small capitals above headings, coloured
+bars down the side of a box, emoji as icons, and any number that didn't come
+from the engine.
