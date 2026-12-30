@@ -51,11 +51,21 @@ def setup() -> None:
 
 @app.command()
 def fix(
-    target: str = typer.Argument(..., help="Repo path to fix (local paths only for --apply)."),
+    target: Optional[str] = typer.Argument(None, help="Repo path to fix (local paths only for --apply). Not needed with --finding or --undo."),
     apply: bool = typer.Option(False, "--apply", help="Write patches to disk. Default is dry-run (preview only)."),
     pr: bool = typer.Option(False, "--pr", help="With --apply: commit the fixes to a new branch, push it, and open a GitHub pull request. Needs `gh auth login` or a GH_TOKEN/GITHUB_TOKEN env var, and a clean working tree."),
+    finding: Optional[str] = typer.Option(None, "--finding", help="Write one change for this finding id from the last scan. Add --apply to save the change you were shown."),
+    undo: bool = typer.Option(False, "--undo", help="Put back the file changed by the last --finding ... --apply."),
+    as_json: bool = typer.Option(False, "--json", help="With --finding or --undo: print the result as one line of JSON."),
 ) -> None:
     """Generate LLM-written patches for fixable findings; preview or apply them."""
+    if finding or undo:
+        from argus.commands.fix_cmd import run_fix_one
+
+        run_fix_one(finding, apply=apply, undo=undo, as_json=as_json)
+        return
+    if not target:
+        raise typer.BadParameter("give a repo path, or --finding with an id from the last scan")
     from argus.pipeline import run_fix
 
     run_fix(target, apply=apply, pr=pr)

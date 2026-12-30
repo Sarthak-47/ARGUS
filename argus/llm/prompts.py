@@ -214,6 +214,40 @@ def build_fix_user(finding: dict, context: str) -> str:
     )
 
 
+PATCH_INSTRUCTIONS = """\
+Close the hole described below by replacing ONE run of whole lines in the file. Return a JSON
+object with exactly these keys:
+{
+  "can_fix": boolean,       // false if no safe change to the lines shown would close it
+  "first_line": integer,    // number of the first line you replace
+  "last_line": integer,     // number of the last line you replace (same as first_line for one line)
+  "current": string,        // those lines exactly as they are now, without the line numbers
+  "replacement": string,    // what they become, with the same indentation style; "" removes them
+  "explanation": string     // one plain sentence, under 120 characters, on why this closes the hole
+}
+Replace as few lines as you can. Everything outside them stays as it is, so the file must still
+work afterwards: do not use a name that is neither imported nor defined in the code shown; if you
+need an import, write it inside the lines you replace. ***hidden*** stands for a secret that was
+hidden from you. No prose outside the JSON.
+"""
+
+
+def build_patch_user(finding: dict, context: str, retry: str = "") -> str:
+    """Ask for one line-range replacement; ``retry`` says what was wrong last time."""
+    payload = {k: finding.get(k) for k in
+               ("title", "category", "severity", "file", "line", "evidence", "cwe", "description")}
+    payload["suggested_fix"] = finding.get("fix")
+    return (
+        PATCH_INSTRUCTIONS
+        + (f"\nYour last answer could not be used: {retry} Answer again.\n" if retry else "")
+        + "\n\nFINDING:\n"
+        + wrap_untrusted(json.dumps(payload, indent=2)[:4000], "finding")
+        + "\n\nTHE FILE, with line numbers:\n"
+        + wrap_untrusted(context, "code-context")
+        + "\n"
+    )
+
+
 DOCKERFILE_SYSTEM = (
     "You are Argus, trying to run an unfamiliar repo in a Docker container purely so its "
     "already-built security-scanning agents have something running to attack — you are not "

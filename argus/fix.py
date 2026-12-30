@@ -19,6 +19,7 @@ from pathlib import Path
 
 from argus.cli import output as out
 from argus.llm.reasoning import FixResult
+from argus.patch import PatchError, decode
 
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 _FILE_HEADER = re.compile(r"^(---|\+\+\+) ")
@@ -119,9 +120,12 @@ def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False) -> l
     for fx in fixes:
         target = root / fx.file
         try:
-            original = target.read_text(encoding="utf-8", errors="ignore")
+            original, eol = decode(target.read_bytes())
         except OSError:
             out.warn(f"Skipped {fx.file}: could not read the file")
+            continue
+        except PatchError as exc:
+            out.warn(f"Skipped {fx.file}: {exc}")
             continue
 
         patched = apply_diff_to_text(original, fx.diff)
@@ -143,7 +147,8 @@ def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False) -> l
 
         written = False
         if apply:
-            target.write_text(patched, encoding="utf-8")
+            # Bytes, not write_text: on Windows that would turn every line end into CRLF.
+            target.write_bytes(patched.replace("\n", eol).encode("utf-8"))
             out.success(f"Applied → {fx.file}")
             written = True
 
