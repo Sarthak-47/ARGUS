@@ -283,6 +283,24 @@ fn argus_command() -> Result<Command, String> {
   Ok(cmd)
 }
 
+/// Why a CLI call failed. Crashes go to stderr, but every intentional failure is
+/// printed to stdout, so an empty stderr is not an empty reason.
+fn cli_failure(output: &std::process::Output) -> String {
+  let err = String::from_utf8_lossy(&output.stderr);
+  if !err.trim().is_empty() {
+    return err.into_owned();
+  }
+  let said = String::from_utf8_lossy(&output.stdout);
+  let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Argus stopped without saying why.");
+  last.trim().trim_start_matches('✗').trim().to_string()
+}
+
+/// Runs a short CLI call off the window's own thread. The bundled engine takes
+/// a second or more to start, so none of these may run as plain commands.
+async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+  tauri::async_runtime::spawn_blocking(work).await.map_err(|e| format!("background task panicked: {e}"))?
+}
+
 /// Runs the real Argus engine against `target` and returns the resulting
 /// `report.json` contents. `mode` is "scan" (phase 1 only), "attack" (phase 2
 /// only, against an already-running app), or "audit" (phase 1 + phase 2).
@@ -301,9 +319,9 @@ fn argus_command() -> Result<Command, String> {
 /// itself fails, the run still completes and the report is returned — the feed
 /// is a live nicety, never load-bearing.
 ///
-/// `url` is only meaningful for "attack": when set, the swarm attacks that
-/// already-running app directly (`--url`) instead of trying to Docker-sandbox
-/// `target` as a repo.
+/// `url` is the running app: for "attack" it is attacked directly instead of
+/// trying to Docker-sandbox `target` as a repo; for "audit" the code in
+/// `target` is read first, and the attacks on `url` are traced back to it.
 ///
 /// Runs the whole spawn/stream/wait sequence inside `spawn_blocking` rather
 /// than as a plain synchronous command body — a scan/attack/audit is minutes
@@ -396,6 +414,7 @@ fn run_audit_blocking(
     }
     _ => {
       cmd.args(["audit", &target, "--yes-i-am-authorized"]);
+      if let Some(u) = url.as_deref().filter(|u| !u.is_empty()) { cmd.args(["--url", u]); }
       if let Some(d) = &depth { cmd.args(["--depth", d]); }
       if let Some(a) = agents.filter(|a| !a.is_empty()) {
         cmd.args(["--agents", &a]);
@@ -408,6 +427,15 @@ fn run_audit_blocking(
   let mut child = cmd.spawn().map_err(|e| format!("failed to launch argus: {e}"))?;
   *AUDIT_CANCELED.lock().unwrap() = false;
   *AUDIT_CHILD.lock().unwrap() = Some(child.id());
+
+  // Drained as it comes: a pipe nobody reads fills up and stalls the engine.
+  let stderr_reader = child.stderr.take().map(|mut e| {
+    std::thread::spawn(move || {
+      let mut text = Vec::new();
+      let _ = e.read_to_end(&mut text);
+      String::from_utf8_lossy(&text).into_owned()
+    })
+  });
 
   // Every non-sentinel stdout line is Rich-decorated progress/error text —
   // normally redundant with the structured report, so only sentinel lines
@@ -435,29 +463,29 @@ fn run_audit_blocking(
   *AUDIT_CHILD.lock().unwrap() = None;
   let canceled = std::mem::take(&mut *AUDIT_CANCELED.lock().unwrap());
   let status = wait_result.map_err(|e| format!("argus did not finish cleanly: {e}"))?;
+  // What a full audit had already saved when it was cut short: its reading of
+  // the code, marked as partial. Only a report from *this* run counts, because
+  // `argus report` exports whatever was saved last.
+  let read_so_far = |note: &str| -> Option<String> {
+    if mode != "audit" { return None; }
+    let json = export_report_json(&out_dir, &out_dir_str).ok()?;
+    partial_report(&json, &target, run_started, note)
+  };
   if canceled {
-    return Err("Scan canceled.".into());
+    return read_so_far("You stopped the attack, so this only shows what reading the code found.")
+      .ok_or_else(|| "Scan canceled.".into());
   }
   if !status.success() {
-    let mut err = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
-      let _ = stderr.read_to_string(&mut err);
-    }
+    let mut err = stderr_reader.and_then(|t| t.join().ok()).unwrap_or_default();
     if err.trim().is_empty() {
       let tail: Vec<String> = stdout_tail.into_iter().collect();
       err = tail.join("\n");
     }
     let err = if err.trim().is_empty() { "the scan failed".to_string() } else { err };
-    // A full audit saves its code-reading results before the strike begins.
-    // If the strike then fails, keep those results instead of discarding
-    // them, marked as partial. Only a report from *this* run counts:
-    // `argus report` exports whatever was saved last.
-    if mode == "audit" {
-      if let Ok(json) = export_report_json(&out_dir, &out_dir_str) {
-        if let Some(partial) = partial_report(&json, &target, run_started, &err) {
-          return Ok(partial);
-        }
-      }
+    let reason = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("unknown error").trim();
+    let note = format!("The attack failed, so this only shows what reading the code found. {reason}");
+    if let Some(partial) = read_so_far(&note) {
+      return Ok(partial);
     }
     return Err(err);
   }
@@ -471,7 +499,7 @@ fn export_report_json(out_dir: &std::path::Path, out_dir_str: &str) -> Result<St
     .output()
     .map_err(|e| format!("failed to export report: {e}"))?;
   if !report_output.status.success() {
-    return Err(String::from_utf8_lossy(&report_output.stderr).into_owned());
+    return Err(cli_failure(&report_output));
   }
   std::fs::read_to_string(out_dir.join("report.json"))
     .map_err(|e| format!("failed to read report.json: {e}"))
@@ -480,24 +508,22 @@ fn export_report_json(out_dir: &std::path::Path, out_dir_str: &str) -> Result<St
 /// The saved report, marked partial, if it belongs to this run: same target
 /// and started no earlier than this run did. Otherwise None — a stale report
 /// from an earlier scan must never be shown as this run's result.
-fn partial_report(json: &str, target: &str, run_started: f64, err: &str) -> Option<String> {
+fn partial_report(json: &str, target: &str, run_started: f64, note: &str) -> Option<String> {
   let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
   let same_target = v.get("target").and_then(|t| t.as_str()) == Some(target);
   let started = v.get("started_at").and_then(|t| t.as_f64()).unwrap_or(0.0);
   if !same_target || started + 1.0 < run_started {
     return None;
   }
-  let reason = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("unknown error").trim();
-  let note = format!("The strike phase failed, so only the code-reading results are shown: {reason}");
   match v.get_mut("errors").and_then(|e| e.as_array_mut()) {
-    Some(arr) => arr.insert(0, serde_json::Value::String(note)),
+    Some(arr) => arr.insert(0, serde_json::Value::String(note.to_string())),
     None => { v["errors"] = serde_json::json!([note]); }
   }
   serde_json::to_string(&v).ok()
 }
 
 /// Kills the in-progress `argus audit` child started by `run_audit`, if any —
-/// the Live Attack screen's Cancel button. A no-op (not an error) when nothing
+/// the Live attack screen's Stop button. A no-op (not an error) when nothing
 /// is running, since the frontend may race a scan finishing on its own.
 #[tauri::command]
 fn cancel_audit() -> Result<(), String> {
@@ -523,7 +549,7 @@ fn cancel_audit() -> Result<(), String> {
 }
 
 /// Reads up to `context` lines before and after `line` (1-indexed) from a
-/// local source file, for the CodeView drill-down on static findings.
+/// local source file, for the Code screen.
 /// Returns (first_line_number, lines). Errors if the path escapes `root` —
 /// a finding's `file` is a relative path from the scan report and must not
 /// be trusted to read arbitrary files on disk.
@@ -555,38 +581,44 @@ fn read_source_snippet(
 }
 
 /// Returns the JSON array from `argus history --format json` for the
-/// Dashboard's trend graph and "Recent Audits" list — filtered to scans that
+/// Overview — filtered to scans that
 /// finished at/after this install's cutoff (see `init_install_marker`), so a
 /// fresh install starts empty instead of showing the previous install's scans.
 #[tauri::command]
-fn read_scan_history(limit: usize) -> Result<String, String> {
-  let output = argus_command()?
-    .args(["history", "--format", "json", "--limit", &limit.to_string()])
-    .output()
-    .map_err(|e| format!("failed to launch argus: {e}"))?;
-  if !output.status.success() {
-    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-  }
-  let raw = String::from_utf8_lossy(&output.stdout).into_owned();
-  match *HISTORY_CUTOFF.lock().unwrap() {
-    Some(cutoff) => Ok(filter_history_json(&raw, cutoff)),
-    None => Ok(raw), // no marker → don't filter
-  }
+async fn read_scan_history(limit: usize) -> Result<String, String> {
+  off_thread(move || {
+    let output = argus_command()?
+      .args(["history", "--format", "json", "--limit", &limit.to_string()])
+      .output()
+      .map_err(|e| format!("failed to launch argus: {e}"))?;
+    if !output.status.success() {
+      return Err(cli_failure(&output));
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).into_owned();
+    match *HISTORY_CUTOFF.lock().unwrap() {
+      Some(cutoff) => Ok(filter_history_json(&raw, cutoff)),
+      None => Ok(raw), // no marker → don't filter
+    }
+  })
+  .await
 }
 
-/// The most recent saved report, so the Register isn't empty after the app
+/// The most recent saved report, so the app isn't empty after the app
 /// restarts. Empty string when there is none, or when it predates this install
 /// (the same cutoff the history uses, so a fresh install starts clean).
 #[tauri::command]
-fn read_last_report() -> Result<String, String> {
-  let out_dir = std::env::temp_dir().join("argus-gui-last-report");
-  std::fs::create_dir_all(&out_dir).map_err(|e| format!("failed to create output dir: {e}"))?;
-  let json = match export_report_json(&out_dir, &out_dir.to_string_lossy()) {
-    Ok(j) => j,
-    Err(_) => return Ok(String::new()), // no scan saved yet
-  };
-  let cutoff = *HISTORY_CUTOFF.lock().unwrap();
-  Ok(if report_is_current(&json, cutoff) { json } else { String::new() })
+async fn read_last_report() -> Result<String, String> {
+  off_thread(move || {
+    let out_dir = std::env::temp_dir().join("argus-gui-last-report");
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("failed to create output dir: {e}"))?;
+    let json = match export_report_json(&out_dir, &out_dir.to_string_lossy()) {
+      Ok(j) => j,
+      Err(_) => return Ok(String::new()), // no scan saved yet
+    };
+    let cutoff = *HISTORY_CUTOFF.lock().unwrap();
+    Ok(if report_is_current(&json, cutoff) { json } else { String::new() })
+  })
+  .await
 }
 
 fn report_is_current(json: &str, cutoff: Option<f64>) -> bool {
@@ -605,22 +637,25 @@ fn report_is_current(json: &str, cutoff: Option<f64>) -> bool {
 }
 
 /// Returns the raw JSON object from `argus compare --format json` — what's
-/// new/fixed since the previous scan, for the Reports screen.
+/// new/fixed since the previous scan, for the Overview.
 #[tauri::command]
-fn read_scan_comparison() -> Result<String, String> {
-  let output = argus_command()?
-    .args(["compare", "--format", "json"])
-    .output()
-    .map_err(|e| format!("failed to launch argus: {e}"))?;
-  if !output.status.success() {
-    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-  }
-  Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+async fn read_scan_comparison() -> Result<String, String> {
+  off_thread(move || {
+    let output = argus_command()?
+      .args(["compare", "--format", "json"])
+      .output()
+      .map_err(|e| format!("failed to launch argus: {e}"))?;
+    if !output.status.success() {
+      return Err(cli_failure(&output));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+  })
+  .await
 }
 
 /// Returns the raw JSON object from `argus status --format json` — resolved
 /// provider/model, detected GPU, and configured scan/report defaults — for
-/// the Sidebar and Settings screens to show real state instead of
+/// the Settings screen to show real state instead of
 /// placeholders that never reflect what's actually configured.
 /// `argus status` includes an Ollama reachability probe that's been observed
 /// taking 2+ seconds even when Ollama is already running — every command
@@ -629,19 +664,23 @@ fn read_scan_comparison() -> Result<String, String> {
 /// `spawn_blocking` for the same reason `run_audit` is: guaranteed to never
 /// run on — or compete with — the thread driving the app's own window.
 #[tauri::command]
-async fn read_status() -> Result<String, String> {
-  tauri::async_runtime::spawn_blocking(|| {
+async fn read_status(app: tauri::AppHandle) -> Result<String, String> {
+  let base = reports_base(&app);
+  off_thread(move || {
     let output = argus_command()?
       .args(["status", "--format", "json"])
       .output()
       .map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+      return Err(cli_failure(&output));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let mut v: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| format!("unreadable status: {e}"))?;
+    if let Some(dir) = v["report_defaults"]["output_dir"].as_str().map(|d| in_reports(base.as_deref(), d)) {
+      v["report_defaults"]["output_dir"] = serde_json::Value::String(dir);
+    }
+    Ok(v.to_string())
   })
   .await
-  .map_err(|e| format!("background task panicked: {e}"))?
 }
 
 /// Persists the preferred provider via `argus config --provider <name>`.
@@ -653,7 +692,7 @@ async fn set_provider(name: String) -> Result<(), String> {
       .output()
       .map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+      return Err(cli_failure(&output));
     }
     Ok(())
   })
@@ -672,7 +711,7 @@ async fn set_local_model(name: String) -> Result<(), String> {
       .output()
       .map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+      return Err(cli_failure(&output));
     }
     Ok(())
   })
@@ -690,7 +729,7 @@ async fn save_provider_key(name: String, key: String) -> Result<(), String> {
       .output()
       .map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+      return Err(cli_failure(&output));
     }
     Ok(())
   })
@@ -704,30 +743,47 @@ async fn save_provider_key(name: String, key: String) -> Result<(), String> {
 /// `[style]...[/]` markup tags stripped) so the GUI can show the user exactly
 /// where the file landed instead of a bare "done".
 #[tauri::command]
-async fn export_report(fmt: String) -> Result<String, String> {
-  tauri::async_runtime::spawn_blocking(move || {
-    let output = argus_command()?
-      .args(["report", "--format", &fmt])
-      .output()
-      .map_err(|e| format!("failed to launch argus: {e}"))?;
+async fn export_report(app: tauri::AppHandle, fmt: String) -> Result<String, String> {
+  let base = reports_base(&app);
+  off_thread(move || {
+    let mut cmd = argus_command()?;
+    // Wide enough that a long path is never wrapped onto a second line.
+    cmd.args(["report", "--format", &fmt]).env("COLUMNS", "4000");
+    if let Some(dir) = &base {
+      cmd.current_dir(dir);
+    }
+    let output = cmd.output().map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      let err = String::from_utf8_lossy(&output.stderr).into_owned();
-      return Err(if err.trim().is_empty() {
-        "export failed".into()
-      } else {
-        err
-      });
+      return Err(cli_failure(&output));
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for line in stdout.lines() {
-      if line.contains("Report written") {
-        return Ok(strip_rich_markup(line).trim().to_string());
-      }
-    }
-    Ok("Report exported.".to_string())
+    let said = String::from_utf8_lossy(&output.stdout);
+    let written = said.lines().find_map(report_path).ok_or("Argus did not say where the report went.")?;
+    Ok(in_reports(base.as_deref(), &written))
   })
   .await
-  .map_err(|e| format!("background task panicked: {e}"))?
+}
+
+/// Reports go to the configured folder. A relative one (the default is
+/// `./argus-report`) is meant for a terminal; the app has no useful working
+/// folder of its own, so there it means one in Documents.
+fn reports_base(app: &tauri::AppHandle) -> Option<PathBuf> {
+  app.path().document_dir().ok().filter(|d| d.is_dir())
+}
+
+fn in_reports(base: Option<&std::path::Path>, path: &str) -> String {
+  match base {
+    // `join` keeps an absolute path as it is.
+    Some(b) => b.join(path.trim_start_matches("./").trim_start_matches(".\\")).to_string_lossy().into_owned(),
+    None => path.to_string(),
+  }
+}
+
+/// The path in the engine's "Report written → <path>" line.
+fn report_path(line: &str) -> Option<String> {
+  let line = strip_rich_markup(line);
+  let (_, path) = line.split_once("Report written")?;
+  let path = path.trim_start_matches(|c: char| c.is_whitespace() || c == '→').trim();
+  (!path.is_empty()).then(|| path.to_string())
 }
 
 /// Strips Rich's `[style]...[/]` markup tags (e.g. `[wheat1]`, `[/]`) from a
@@ -761,7 +817,7 @@ async fn suppress_finding(search: String, status: String, reason: String) -> Res
     }
     let output = cmd.output().map_err(|e| format!("failed to launch argus: {e}"))?;
     if !output.status.success() {
-      return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+      return Err(cli_failure(&output));
     }
     Ok(())
   })
@@ -769,11 +825,60 @@ async fn suppress_finding(search: String, status: String, reason: String) -> Res
   .map_err(|e| format!("background task panicked: {e}"))?
 }
 
+/// One `argus fix --json` call: its last line is either the change or `{"error": …}`.
+fn fix_call(args: &[&str]) -> Result<String, String> {
+  let output = argus_command()?
+    .arg("fix")
+    .args(args)
+    .arg("--json")
+    .output()
+    .map_err(|e| format!("failed to launch argus: {e}"))?;
+  fix_answer(&String::from_utf8_lossy(&output.stdout)).unwrap_or_else(|| Err(cli_failure(&output)))
+}
+
+fn fix_answer(said: &str) -> Option<Result<String, String>> {
+  let line = said.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+  let v: serde_json::Value = serde_json::from_str(line).ok()?;
+  match v.get("error").and_then(|e| e.as_str()) {
+    Some(reason) => Some(Err(reason.to_string())),
+    None => v.get("diff").map(|_| Ok(line.to_string())),
+  }
+}
+
+/// Finding ids are hex from the engine; anything else is not passed on, so an id
+/// can never be read as another option.
+fn finding_id(id: &str) -> Result<&str, String> {
+  if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
+    Ok(id)
+  } else {
+    Err("That finding has no usable id. Scan again.".to_string())
+  }
+}
+
+/// Has the chosen model write one change for a finding. Saves nothing.
+#[tauri::command]
+async fn write_patch(finding: String) -> Result<String, String> {
+  off_thread(move || fix_call(&["--finding", finding_id(&finding)?])).await
+}
+
+/// Saves the change `write_patch` last returned for this finding. The engine
+/// keeps that change itself, so the window can't hand it different text to write.
+#[tauri::command]
+async fn apply_patch(finding: String) -> Result<String, String> {
+  off_thread(move || fix_call(&["--finding", finding_id(&finding)?, "--apply"])).await
+}
+
+/// Puts the file back as it was before `apply_patch`.
+#[tauri::command]
+async fn undo_patch() -> Result<String, String> {
+  off_thread(|| fix_call(&["--undo"])).await
+}
+
 /// Cheap presence check so the GUI can tell the user to `pip install
 /// argus-panoptes` instead of failing opaquely on the first real scan.
 #[tauri::command]
-fn check_argus_available() -> bool {
-  argus_cli().is_ok()
+async fn check_argus_available() -> Result<bool, String> {
+  off_thread(|| Ok(argus_cli().is_ok())).await
 }
 
 /// Returns the manually-configured Argus CLI path, if the user has set one —
@@ -821,7 +926,7 @@ pub fn run() {
       run_audit, cancel_audit, check_argus_available, read_source_snippet, read_scan_history,
       read_scan_comparison, read_status, set_provider, set_local_model, save_provider_key,
       suppress_finding, get_argus_path, set_argus_path, clear_argus_path, export_report,
-      read_last_report
+      read_last_report, write_patch, apply_patch, undo_patch
     ])
     .setup(|app| {
       if let Ok(dir) = app.path().resource_dir() {
@@ -845,7 +950,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
   use super::{
-    filter_history_json, partial_report, report_is_current, resolve_cutoff, strike_confirmed, valid_depth,
+    filter_history_json, finding_id, fix_answer, in_reports, partial_report, report_is_current, report_path, resolve_cutoff, strike_confirmed, valid_depth,
   };
 
   #[test]
@@ -861,10 +966,36 @@ mod tests {
   #[test]
   fn failed_strike_keeps_this_runs_code_results_marked_partial() {
     let json = r#"{"target":"/repo","started_at":1000.0,"errors":[],"findings":[]}"#;
-    let out = partial_report(json, "/repo", 999.5, "Traceback\nDocker is not running\n").unwrap();
+    let out = partial_report(json, "/repo", 999.5, "The attack failed. Docker is not running").unwrap();
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    let first = v["errors"][0].as_str().unwrap();
-    assert!(first.contains("strike phase failed") && first.contains("Docker is not running"));
+    assert_eq!(v["errors"][0], "The attack failed. Docker is not running");
+  }
+
+  #[test]
+  fn a_fix_answer_is_the_change_or_the_reason() {
+    let change = r#"{"finding":"a1","diff":"--- a\n","line":5}"#;
+    assert_eq!(fix_answer(&format!("switching model\n{change}\n")), Some(Ok(change.to_string())));
+    assert_eq!(fix_answer(r#"{"error":"No model is set up."}"#), Some(Err("No model is set up.".to_string())));
+    assert_eq!(fix_answer("Traceback (most recent call last)"), None);
+    assert_eq!(fix_answer(""), None);
+  }
+
+  #[test]
+  fn exported_reports_get_a_full_path() {
+    assert_eq!(report_path("✓ Report written → argus-report/app.html").as_deref(), Some("argus-report/app.html"));
+    assert_eq!(report_path("Scanning"), None);
+    let base = std::env::temp_dir();
+    assert_eq!(in_reports(Some(&base), "./argus-report"), base.join("argus-report").to_string_lossy());
+    let full = base.join("x.html").to_string_lossy().into_owned();
+    assert_eq!(in_reports(Some(&base), &full), full);
+  }
+
+  #[test]
+  fn only_plain_finding_ids_reach_the_command_line() {
+    assert!(finding_id("c128faa42235").is_ok());
+    assert!(finding_id("--undo").is_err());
+    assert!(finding_id("").is_err());
+    assert!(finding_id("a b").is_err());
   }
 
   #[test]
