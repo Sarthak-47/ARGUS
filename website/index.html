@@ -3,23 +3,27 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Argus — the hundred-eyed security auditor</title>
-<meta name="description" content="Argus reads your code, then spins your app up and actually attacks it. Named after Argus Panoptes — the hundred-eyed giant who never slept and saw everything. Free, open source, local-model capable." />
-<link rel="icon" type="image/png" href="assets/argus-logo.png" />
+<title>Argus: see how far an attack gets</title>
+<meta name="description" content="Argus reads your code, then sends 21 agents to break into your running app. For each hole, you see how deep it goes and the line that let it in. Free and open source." />
 <link rel="canonical" href="https://sarthak-47.github.io/ARGUS/" />
-<meta property="og:title" content="Argus — the hundred-eyed security auditor" />
-<meta property="og:description" content="Static scanners tell you what looks wrong. Argus proves it — it attacks your app for real, then explains every finding in plain English." />
-<meta property="og:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.png" />
+<meta property="og:title" content="Argus: see how far an attack gets" />
+<meta property="og:description" content="Argus reads your code, then sends 21 agents to break into your running app. For each hole, you see how deep it goes and the line that let it in. Free and open source." />
+<meta property="og:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.jpg" />
 <meta property="og:url" content="https://sarthak-47.github.io/ARGUS/" />
 <meta property="og:type" content="website" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Argus — the hundred-eyed security auditor" />
-<meta name="twitter:description" content="Static scanners tell you what looks wrong. Argus proves it — it attacks your app for real, then explains every finding in plain English." />
-<meta name="twitter:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.png" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400;0,500;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<meta name="twitter:title" content="Argus: see how far an attack gets" />
+<meta name="twitter:description" content="Argus reads your code, then sends 21 agents to break into your running app. For each hole, you see how deep it goes and the line that let it in. Free and open source." />
+<meta name="twitter:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.jpg" />
+<meta name="theme-color" content="#ff4a1c" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0a0b1f" media="(prefers-color-scheme: dark)" />
+<link rel="icon" type="image/svg+xml" href="assets/argus.svg" />
+<link rel="apple-touch-icon" href="assets/argus-logo.png" />
+<link rel="preload" href="assets/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="assets/fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+<script>document.documentElement.dataset.theme=(()=>{try{const t=localStorage.getItem("argus.theme");if(t==="night"||t==="vermilion")return t}catch{}return matchMedia("(prefers-color-scheme: dark)").matches?"night":"vermilion"})()</script>
 <link rel="stylesheet" href="assets/style.css" />
+<script type="module" src="assets/core.js"></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -27,7 +31,7 @@
   "name": "Argus",
   "applicationCategory": "SecurityApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "description": "AI-powered security audit agent — reads your code, spins your app up, and actually attacks it.",
+  "description": "Open source security scanner that reads your code, then attacks your running app and shows how deep each attack gets.",
   "url": "https://sarthak-47.github.io/ARGUS/",
   "downloadUrl": "https://github.com/Sarthak-47/ARGUS/releases/latest",
   "license": "https://github.com/Sarthak-47/ARGUS/blob/main/LICENSE",
@@ -35,208 +39,199 @@
 }
 </script>
 </head>
-<body>
+<body class="home">
+<a class="skip" href="#top">Skip to the content</a>
 
-<div class="meander top"></div>
-<header>
-  <nav class="wrap">
-    <div class="brand">
-      <img src="assets/argus-logo.png" alt="" />
-      ARGUS
-    </div>
-    <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-    <div class="links">
-      <a href="#swarm">Swarm</a>
-      <a href="docs/">Docs</a>
-      <a href="download/">Download</a>
-      <a href="changelog/">Changelog</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-    </div>
+<header class="nav">
+  <a class="lg" href="#top"><svg viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>Argus</a>
+  <nav id="nav" aria-label="Site">
+    <a href="#layers">How it works</a>
+    <a href="docs/">Docs</a>
+    <a href="download/">Download</a>
+    <a href="changelog/">Changelog</a>
+    <a href="https://github.com/Sarthak-47/ARGUS">GitHub<span class="star" data-stat="stars"></span></a>
   </nav>
+  <div class="r">
+    <div class="themes" role="group" aria-label="Theme">
+      <button data-pick="vermilion" aria-label="Vermilion theme"><i style="background:#ff4a1c"></i></button>
+      <button data-pick="night" aria-label="Night theme"><i style="background:#4a57e0"></i></button>
+    </div>
+    <a class="go" href="#install">Download</a>
+    <button class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  </div>
 </header>
 
-<section class="hero wrap">
-  <div class="crest" role="img" aria-label="Argus crest">
-    <img src="assets/argus-logo.png" alt="" />
+<canvas id="core" aria-hidden="true"></canvas>
+<main id="top">
+<section class="s hero" data-look="hero">
+  <div class="t">
+    <h1>See how far an attack gets.</h1>
+    <p class="ld">Argus reads your code, then sends 21 agents to break into your running app. For each hole, you see how deep it goes and the line that let it in.</p>
+    <div class="cta">
+      <button class="cmd" aria-label="Copy the command pip install argus-panoptes"><code>pip install argus-panoptes</code><span aria-live="polite">Copy</span></button>
+      <a class="alt" href="https://github.com/Sarthak-47/ARGUS/releases/latest" data-os-download>Get the desktop app</a>
+    </div>
+    <p class="sm">Free and open source. No account. The AI is optional, and can run on your own machine.</p>
   </div>
-  <div class="eyebrow">Free · Open Source · MIT</div>
-  <h1 class="wordmark">ARGUS</h1>
-  <p class="tagline">Named after Argus Panoptes — the hundred-eyed giant who never slept and saw everything.</p>
-  <p class="sub">Static scanners tell you what <i>looks</i> wrong. Argus proves it: it reads your code, then spins your app up and actually attacks it — dumping data via SQLi, forging admin JWTs, reaching cloud metadata via SSRF — and explains every finding in plain English, tailored to your codebase.</p>
-
-  <div><code class="install" role="button" tabindex="0" aria-label="Copy install command" onclick="copyInstall(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyInstall(this);}"><span>pip install argus-panoptes</span><span class="copy">COPY</span></code></div>
-
-  <div class="cta-row">
-    <a class="btn primary" href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener" data-os-download>Download the desktop app</a>
-    <a class="btn ghost" href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">View on GitHub</a>
-  </div>
-
-  <div class="stats">
-    <div class="stat"><div class="n">2</div><div class="l">Phases</div></div>
-    <div class="stat"><div class="n">19</div><div class="l">Attack agents</div></div>
-    <div class="stat"><div class="n" data-stat="stars">★</div><div class="l">GitHub stars</div></div>
-    <div class="stat"><div class="n">0</div><div class="l">Telemetry</div></div>
-    <div class="stat"><div class="n">MIT</div><div class="l">License</div></div>
+  <svg class="cut fall" style="--gap:26px" viewBox="-102 -201 204 342" aria-hidden="true"><g style="--k:3"><path class="b3" d="M-88.3 46.9A100 100 0 0 0 88.3 46.9A90.3 36.7 0 0 0 -88.3 46.9Z"/><ellipse class="c3" cy="39.2" rx="90.3" ry="36.7"/></g><g style="--k:2"><path class="b2" d="M-100 -0A100 100 0 0 0 -88.3 46.9A90.3 36.7 0 0 0 88.3 46.9A100 100 0 0 0 100 -0A100 40.7 0 0 0 -100 -0Z"/><ellipse class="c2" cy="0" rx="100" ry="40.7"/></g><g style="--k:1"><path class="b1" d="M-88.3 -46.9A100 100 0 0 0 -100 -0A100 40.7 0 0 0 100 -0A100 100 0 0 0 88.3 -46.9A90.3 36.7 0 0 0 -88.3 -46.9Z"/><ellipse class="c1" cy="-39.2" rx="90.3" ry="36.7"/><path class="shaft" d="M-38 -135.2V-39.2a8 3.4 0 0 0 16 0V-135.2Z"/></g><g style="--k:0"><path class="b0" d="M-88.3 -46.9A100 100 0 0 1 88.3 -46.9A90.3 36.7 0 0 1 -88.3 -46.9Z"/><path class="shaft" d="M-38 -161.1V-87.1a8 3.4 0 0 0 16 0V-161.1Z"/></g></svg>
+</section>
+<section class="s duo" data-look="duo">
+  <h2>Static scanners tell you what looks wrong.</h2>
+  <h2>Argus proves it.</h2>
+</section>
+<section class="s lay" data-look="layer" id="layers">
+  <div class="t">
+    <svg class="gl" viewBox="0 0 24 34" aria-hidden="true"><path class="f" d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>
+    <h2>Running app</h2>
+    <p class="ld">21 agents attack it for real. They inject, forge logins and open other people’s records, and each hole comes with the request that made it.</p>
   </div>
 </section>
-
-<section class="num">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">00</span><span class="kicker">See it in 30 seconds</span></div>
-    <h2>Nothing to configure. Nothing external touched.</h2>
-    <p class="lede"><code style="font-family:var(--code); color:var(--clayHi);">argus demo</code> scans and attacks a bundled, intentionally-vulnerable app so you can watch the full flow immediately.</p>
-    <div class="terminal">
-      <div class="bar"><span></span><span></span><span></span></div>
-      <pre>◈ ARGUS — STATIC SCAN
-Risk Score 98/100  [<span class="crit">CRITICAL</span>]
-  <span class="crit">■</span> HIGH   SQL injection · command injection · unsafe yaml.load
-
-◈ ARGUS — ATTACK AGENT
-  [INJECTOR:SQLI-ERROR]         <span class="ok">✓ SQL injection (error-based)</span>
-  [AUTHBREAKER:JWT-WEAK-SECRET] <span class="ok">✓ JWT signed with a weak secret</span>
-  [XSSHUNTER:REFLECTED]         <span class="ok">✓ Reflected XSS</span>
-  [SSRFPROBER:CALLBACK]         <span class="ok">✓ Server-Side Request Forgery (blind)</span>
-  [IDORHUNTER]                  <span class="ok">✓ Insecure Direct Object Reference</span>
-  [FILEATTACKER:TRAVERSAL]      <span class="ok">✓ Path traversal (arbitrary file read)</span>
-<span class="dim">every finding above ships with a runnable proof-of-concept, not a guess.</span></pre>
+<section class="s lay" data-look="layer">
+  <div class="t">
+    <svg class="gl" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path class="f" d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>
+    <h2>Source code</h2>
+    <p class="ld">Unsafe patterns and leaked secrets, including the ones still sitting in your git history. When an attack gets in, Argus follows it down to the line that let it through.</p>
+  </div>
+</section>
+<section class="s lay" data-look="layer">
+  <div class="t">
+    <svg class="gl" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path class="f" d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>
+    <h2>Dependencies</h2>
+    <p class="ld">Known holes, known malware, package names that don’t exist, model files that run code, and licences you don’t allow.</p>
+  </div>
+</section>
+<section class="s lay" data-look="layer">
+  <div class="t">
+    <svg class="gl" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path class="f" d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>
+    <h2>Pipeline and config</h2>
+    <p class="ld">GitHub Actions, Dockerfiles, and the editor and AI assistant files that can run something the moment you open a repository.</p>
+  </div>
+</section>
+<section class="s agents" id="agents" data-look="agents">
+  <div class="w">
+    <h2>21 agents. Each one tries a different way in.</h2>
+    <div class="wall" id="wall">
+      <button data-role="maps every page, form and route before the others start." aria-pressed="false">ReconBot</button>
+      <button data-role="looks for what was left behind: backups, .git folders, admin and debug pages." aria-pressed="false">CrawlerBot</button>
+      <button data-role="sends broken and oversized values to every parameter." aria-pressed="false">Fuzzer</button>
+      <button data-role="tries to run its own SQL and shell commands." aria-pressed="true">Injector</button>
+      <button data-role="plants code in page templates." aria-pressed="false">SSTIProber</button>
+      <button data-role="plants scripts in your pages." aria-pressed="false">XSSHunter</button>
+      <button data-role="does the same in a real browser, when you ask for it." aria-pressed="false">DomXSSHunter</button>
+      <button data-role="makes your server fetch addresses it shouldn’t." aria-pressed="false">SSRFProber</button>
+      <button data-role="climbs out of the folder it was given and reads other files." aria-pressed="false">FileAttacker</button>
+      <button data-role="forges login tokens and guesses weak signing secrets." aria-pressed="false">AuthBreaker</button>
+      <button data-role="opens records that belong to someone else." aria-pressed="false">IDORHunter</button>
+      <button data-role="uses two logins to see if one can reach the other’s data." aria-pressed="false">AuthzTester</button>
+      <button data-role="finds forms another site could submit for your user." aria-pressed="false">CSRFHunter</button>
+      <button data-role="sends twenty requests at the same moment." aria-pressed="false">RaceCondition</button>
+      <button data-role="asks a model how your app’s own rules could be bent, then tries it." aria-pressed="false">BusinessLogicAgent</button>
+      <button data-role="reads schemas that were left open." aria-pressed="false">GraphQLAgent</button>
+      <button data-role="opens live connections it was never invited to." aria-pressed="false">WebSocketAgent</button>
+      <button data-role="pretends to be other sites, and tries headers that skip access checks." aria-pressed="false">HeaderPoker</button>
+      <button data-role="looks for replies that give away too much." aria-pressed="false">DataExposure</button>
+      <button data-role="talks your chatbot out of its instructions." aria-pressed="false">PromptInjectionAgent</button>
+      <button data-role="finds AI tools you left exposed." aria-pressed="false">MCPSecurityAgent</button>
+    </div>
+    <p class="role" id="role"><b>Injector</b> tries to run its own SQL and shell commands.</p>
+  </div>
+</section>
+<section class="s proof" id="proof" data-look="proof">
+  <div class="w">
+    <h2>Each hole comes with its proof.</h2>
+    <div class="stack sent">
+      <div class="q0"><h3>What was sent</h3><code>GET /greet?name={{7*'7'}}</code></div>
+      <div class="q1"><h3>What came back</h3><code>&lt;h1&gt;Hello, 7777777!&lt;/h1&gt;</code></div>
+      <div class="q2"><h3>The code that let it in</h3><code>template = "&lt;h1&gt;Hello, " + name + "!&lt;/h1&gt;"<br />return render_template_string(template)</code></div>
+      <div class="q3"><h3>The code that closes it</h3><code>return render_template_string("&lt;h1&gt;Hello, {{ name }}!&lt;/h1&gt;", name=name)</code></div>
+    </div>
+    <p class="from">The app ran the visitor’s name as code. SSTIProber found it in a small test app.</p>
+    <div class="try">
+      <button class="cmd" aria-label="Copy the command argus demo"><code>argus demo</code><span aria-live="polite">Copy</span></button>
+      <p>Attacks a broken app that ships with Argus, so you can watch it work without pointing it at anything of yours.</p>
     </div>
   </div>
 </section>
-
-<section class="num alt">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">01</span><span class="kicker">How it works</span></div>
-    <h2>Two phases. One standard: proof or it didn't happen.</h2>
-    <div class="phase-grid">
-      <div class="phase">
-        <div class="ph-n">Phase I · Static Analysis</div>
-        <h3>Read, before it runs.</h3>
-        <p>Built-in rules, dependency CVEs, known-malware packages, GitHub Actions workflows, editor and AI-assistant config that runs code when a repo is opened, pickled model files, secret detection (regex + entropy + git history) and license policy, then an LLM layer that validates and explains every finding for <i>your</i> code.</p>
-      </div>
-      <div class="phase">
-        <div class="ph-n">Phase II · Attack Agent</div>
-        <h3>Then it strikes.</h3>
-        <p>A swarm of 21 specialised agents attacks the running app — with an out-of-band callback server to confirm blind vulnerabilities, and a runnable proof-of-concept behind every confirmed finding.</p>
-      </div>
-    </div>
+<section class="s misses" data-look="misses">
+  <div class="w">
+    <h2>We publish what it misses.</h2>
+    <p class="ld">Every release attacks four apps that are broken on purpose, and one that isn’t. This is v1.3.0, counted against each app’s known holes.</p>
+    <dl>
+      <dt>14 of 14</dt><dd>Argus’s own demo app</dd>
+      <dt>6 of 6</dt><dd>DVWA</dd>
+      <dt>3 of 7</dt><dd>OWASP Juice Shop <span>Missed cross-site scripting, other people’s baskets, weak tokens and an open API schema.</span></dd>
+      <dt>2 of 5</dt><dd>VAmPI <span>Missed other people’s data, SQL injection in an API parameter and weak tokens.</span></dd>
+      <dt>0</dt><dd>False alarms on a clean app</dd>
+    </dl>
+    <p><a href="https://github.com/Sarthak-47/ARGUS/actions/workflows/benchmark.yml">See every run</a></p>
   </div>
 </section>
-
-<section class="num" id="swarm">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">02</span><span class="kicker">The attack swarm</span></div>
-    <h2>Every eye, watching a different weakness.</h2>
-    <p class="lede">Hover an eye. Each one hunts a different class of vulnerability, orchestrated as a single swarm against the running app.</p>
-    <div class="swarm" id="swarm-grid"></div>
-  </div>
-</section>
-
-<section class="num alt" id="proof">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">03</span><span class="kicker">Proof, not vibes</span></div>
-    <h2>Every scanner claims to catch things. Argus measures it.</h2>
-    <p class="lede"><code style="font-family:var(--code); color:var(--clayHi);">argus benchmark</code> runs the full attack swarm against known-vulnerable apps — OWASP Juice Shop, DVWA, VAmPI — and reports a real detection rate against a hand-curated ground truth. Published on every release. Not smoothed over.</p>
-    <div class="bench">
-      <div class="bcell"><div class="pct">100%</div><div class="target">argus_demo</div></div>
-      <div class="bcell"><div class="pct">14–29%</div><div class="target">juice_shop</div></div>
-      <div class="bcell"><div class="pct">33%</div><div class="target">dvwa</div></div>
-      <div class="bcell"><div class="pct">20%</div><div class="target">vampi</div></div>
-    </div>
-    <p class="honest">Every gap here is a known, documented one — Juice Shop is an Angular SPA racing a bootstrap timer, DVWA needs a per-session difficulty unlock, VAmPI's OpenAPI auto-discovery alone moved it from 0% to 20%. Full run-by-run history in <a href="https://github.com/Sarthak-47/ARGUS/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP.md</a>.</p>
-  </div>
-</section>
-
-<section class="num">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">04</span><span class="kicker">Meets you where you work</span></div>
-    <h2>CLI, CI, editor, or a native app — same engine underneath.</h2>
-    <div class="meet">
-      <div><h4>Command line</h4><p><code>pip install argus-panoptes</code> — scan, attack, fix, and export SARIF/PDF/Jira from one binary.</p></div>
-      <div><h4>CI-native</h4><p>A GitHub Action, <code>--fail-on</code> severity gating, and per-rule policy files for PR checks that actually block.</p></div>
-      <div><h4>Inside your editor</h4><p><code>argus mcp-server</code> gives Claude Code, Cursor and Copilot scan, attack and fix tools, plus a package check so they don't install malware or a name that doesn't exist.</p></div>
-      <div><h4>Desktop app</h4><p>A real native shell (Tauri) driving the same Python engine — live attack feed, reports, and settings, no demo data.</p></div>
-      <div><h4>Pre-commit hook</h4><p>Catch a hardcoded secret or an injectable query before it ever reaches a PR.</p></div>
-      <div><h4>Local or BYOK</h4><p>Run fully offline against a local Ollama model, or bring your own Groq/Gemini/Claude/OpenRouter key.</p></div>
-    </div>
-    <p style="margin-top:26px;"><a href="docs/">Read the full docs — install flags, CI setup, MCP, pre-commit →</a></p>
-  </div>
-</section>
-
-<section class="num alt">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">05</span><span class="kicker">Why Argus</span></div>
+<section class="s" data-look="aside">
+  <div class="w">
     <h2>Where Argus fits.</h2>
-    <div class="cmp-scroll">
-    <table class="cmp">
-      <tr><th></th><th>Static analysis</th><th>Active attack</th><th>AI triage</th><th>Works with no AI or account</th><th>Open source</th></tr>
-      <tr><td>Snyk</td><td>✓</td><td>Paid</td><td>✓</td><td>✗</td><td>✗</td></tr>
-      <tr><td>SonarQube</td><td>✓</td><td>✗</td><td>✓</td><td>✓</td><td>Partial</td></tr>
-      <tr><td>Semgrep CE</td><td>✓</td><td>✗</td><td>✗</td><td>✓</td><td>✓</td></tr>
-      <tr><td>OWASP ZAP</td><td>✗</td><td>✓</td><td>Add-on</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Strix · Shannon</td><td>AI-only</td><td>✓</td><td>✓</td><td>✗</td><td>✓</td></tr>
-      <tr class="us"><td>Argus</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison with other tools">
+    <table class="fit">
+      <thead><tr><td></td><th scope="col">Reads the code</th><th scope="col">Attacks the app</th><th scope="col">AI triage</th><th scope="col">Works without AI or an account</th><th scope="col">Open source</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Snyk</th><td>Yes</td><td>Paid</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+        <tr><th scope="row">SonarQube</th><td>Yes</td><td class="no">No</td><td>Yes</td><td>Yes</td><td>Partly</td></tr>
+        <tr><th scope="row">Semgrep CE</th><td>Yes</td><td class="no">No</td><td class="no">No</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">OWASP ZAP</th><td class="no">No</td><td>Yes</td><td>Add-on</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Strix, Shannon</th><td>AI only</td><td>Yes</td><td>Yes</td><td class="no">No</td><td>Yes</td></tr>
+        <tr class="us"><th scope="row">Argus</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      </tbody>
     </table>
     </div>
-    <p style="margin-top:18px;">Newer open-source AI pentesters such as Strix and Shannon also pair code reading with live attacks, and are worth a look. Argus's difference: the fixed checks (rules, secrets, dependencies, SBOM, Docker config) run with no AI and no account, and when you do want AI it can run on your own machine through Ollama.</p>
+    <p class="note">Strix and Shannon also pair reading code with live attacks, and are worth a look. The difference is that Argus’s fixed checks need no AI and no account, and when you do want AI it can run on your own machine through Ollama.</p>
   </div>
 </section>
-
-<section class="num" id="download">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">06</span><span class="kicker">Take it home</span></div>
-    <h2>No account. No telemetry. Ever.</h2>
-    <p class="lede">Grab the CLI from PyPI, or the desktop app's native installer for your platform.</p>
-    <div class="os-grid">
-      <div class="os-card"><h4>Windows</h4><p>NSIS / MSI installer</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
-      <div class="os-card"><h4>macOS</h4><p>Apple Silicon .dmg (M1+). On Intel, use the CLI</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
-      <div class="os-card"><h4>Linux</h4><p>.deb · .rpm · .AppImage</p><a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a></div>
+<section class="s" data-look="aside">
+  <div class="w">
+    <h2>Before you run it.</h2>
+    <div class="asks">
+      <details>
+        <summary>Is it really free?</summary>
+        <p>Yes. It’s MIT licensed, with no account, no paid tier and no usage limits. If you use a cloud model, that provider may charge you.</p>
+      </details>
+      <details>
+        <summary>Does it send my code anywhere?</summary>
+        <p>Only if you choose a cloud model (Groq, Gemini, Claude or OpenRouter), and never the whole repository. That model gets each finding with up to 4,000 characters of the code around it. When you ask for a fix it gets that code again, or about 60 lines with secrets blanked out if you fix one finding. At Deep depth it also gets the first 8,000 characters of each high-risk file. When attacking a website, the business logic agent sends up to 40 addresses it found, and starting a repository that has no Dockerfile sends its top-level file list, dependency files and the start of its README.</p>
+        <p>With Ollama, nothing leaves your machine, and a local setup never falls back to a cloud model. Apart from AI, the dependency checks send package names and versions, never code, to OSV, npm and PyPI. Set <code>ARGUS_OFFLINE=1</code> to turn that off.</p>
+      </details>
+      <details>
+        <summary>Is it safe to let it attack my app?</summary>
+        <p>It really attacks, so use a test copy. It only sends requests to the exact address you give it: links, redirects and API specs that point somewhere else are not followed. Read the <a href="security/">responsible use policy</a>, and never point it at something you don’t own or have permission to test.</p>
+      </details>
+      <details>
+        <summary>Where do I report a bug?</summary>
+        <p>On <a href="https://github.com/Sarthak-47/ARGUS/issues">GitHub Issues</a>. Pull requests are welcome too.</p>
+      </details>
     </div>
-    <div><code class="install" role="button" tabindex="0" aria-label="Copy install command" onclick="copyInstall(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyInstall(this);}"><span>pip install argus-panoptes</span><span class="copy">COPY</span></code></div>
-    <p style="margin-top:6px;"><a href="download/">All platforms, Docker, and CLI extras →</a></p>
   </div>
 </section>
-
-<section class="num alt">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">FAQ</span></div>
-    <h2>Questions, answered.</h2>
-    <details>
-      <summary>Is Argus really free?</summary>
-      <p>Yes — MIT licensed, no account, no paywall, no usage limits. Run it fully offline against a local model if you don't want to touch a cloud provider at all.</p>
-    </details>
-    <details>
-      <summary>Does it send my code anywhere?</summary>
-      <p>Only if you configure a cloud LLM provider (Groq, Gemini, Claude, OpenRouter), and never your whole repo. What a cloud model receives: each finding with up to 4,000 characters of the code around it (and the same again when you ask for a fix). At Deep depth (<code>--deep</code> / <code>--taint</code>), also up to the first 8,000 characters of each high-risk file it reviews. When attacking a website, the business-logic agent sends up to 40 discovered endpoints, and sandboxing a repo without a Dockerfile sends its top-level file list, dependency manifests and the start of its README. With Ollama nothing leaves your machine, and a local setup never falls back to a cloud model. Separately from any AI, the dependency checks send package names and versions (never code) to OSV and the npm/PyPI registries; set <code>ARGUS_OFFLINE=1</code> to turn that off.</p>
-    </details>
-    <details>
-      <summary>Is active attacking (Phase 2) safe to run?</summary>
-      <p>Argus only attacks the exact origin you authorize — off-origin links, redirects, and API specs on a target page can't pull it out of scope. Read the <a href="security/">security &amp; responsible use policy</a> before pointing it at anything you don't own.</p>
-    </details>
-    <details>
-      <summary>Where do I report bugs or request features?</summary>
-      <p><a href="https://github.com/Sarthak-47/ARGUS/issues" target="_blank" rel="noopener">GitHub Issues</a> — PRs welcome too.</p>
-    </details>
+<section class="s" id="install" data-look="install">
+  <div class="w">
+    <h2>Cut in before someone else does.</h2>
+    <ul class="stack ways">
+      <li class="q0"><h3>Terminal</h3><p>Scan, attack, fix and export from one command.</p><button class="cmd" aria-label="Copy the command pip install argus-panoptes"><code>pip install argus-panoptes</code><span aria-live="polite">Copy</span></button></li>
+      <li class="q1"><h3>Pull requests</h3><p>A GitHub Action that blocks the merge at the severity you choose.</p><a class="alt" href="docs/#ci">Set it up</a></li>
+      <li class="q2"><h3>Your editor</h3><p>Gives Claude Code, Cursor and Copilot the same scan, attack and fix tools.</p><a class="alt" href="docs/#mcp">Connect it</a></li>
+      <li class="q3"><h3>Desktop app</h3><p>The core, the agents and every finding in one window.</p><a class="go hit" href="https://github.com/Sarthak-47/ARGUS/releases/latest" data-os-download>Download</a></li>
+    </ul>
   </div>
 </section>
+</main>
 
 <footer>
-  <div class="meander" style="margin-bottom:40px;"></div>
-  <div class="wrap">
-    <div class="motto">It never slept. It saw everything.</div>
-    <div class="flinks">
-      <a href="docs/">Docs</a>
-      <a href="download/">Download</a>
-      <a href="changelog/">Changelog</a>
-      <a href="security/">Security</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://pypi.org/project/argus-panoptes/" target="_blank" rel="noopener">PyPI</a>
-      <a href="https://github.com/Sarthak-47/ARGUS/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
-    </div>
-    <div class="legal">© 2026 Argus. Built for the AI-agent era, not just the AI-code era.</div>
-  </div>
+  <a href="docs/">Docs</a>
+  <a href="download/">Download</a>
+  <a href="changelog/">Changelog</a>
+  <a href="security/">Security</a>
+  <a href="https://github.com/Sarthak-47/ARGUS">GitHub</a>
+  <a href="https://pypi.org/project/argus-panoptes/">PyPI</a>
+  <a href="https://github.com/Sarthak-47/ARGUS/blob/main/LICENSE">MIT licence</a>
 </footer>
 
 <script src="assets/site.js"></script>
-
 </body>
 </html>

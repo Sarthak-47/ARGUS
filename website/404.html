@@ -3,55 +3,60 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>404 — Argus</title>
+<title>Not found: Argus</title>
 <meta name="robots" content="noindex" />
-<link rel="icon" type="image/png" href="assets/argus-logo.png" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400;0,500;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/style.css" />
+<meta name="theme-color" content="#ff4a1c" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0a0b1f" media="(prefers-color-scheme: dark)" />
+<link rel="icon" type="image/svg+xml" href="/ARGUS/assets/argus.svg" />
+<link rel="apple-touch-icon" href="/ARGUS/assets/argus-logo.png" />
+<link rel="preload" href="/ARGUS/assets/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/ARGUS/assets/fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+<script>document.documentElement.dataset.theme=(()=>{try{const t=localStorage.getItem("argus.theme");if(t==="night"||t==="vermilion")return t}catch{}return matchMedia("(prefers-color-scheme: dark)").matches?"night":"vermilion"})()</script>
+<link rel="stylesheet" href="/ARGUS/assets/style.css" />
 </head>
 <body>
+<a class="skip" href="#top">Skip to the content</a>
 
-<div class="meander top"></div>
-<header>
-  <nav class="wrap">
-    <div class="brand"><a href="." style="display:flex;align-items:center;gap:12px;color:inherit;"><img src="assets/argus-logo.png" alt="" />ARGUS</a></div>
-    <div class="links">
-      <a href="docs/">Docs</a>
-      <a href="download/">Download</a>
-      <a href="changelog/">Changelog</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-    </div>
+<header class="nav">
+  <a class="lg" href="/ARGUS/"><svg viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>Argus</a>
+  <nav id="nav" aria-label="Site">
+    <a href="/ARGUS/#layers">How it works</a>
+    <a href="/ARGUS/docs/">Docs</a>
+    <a href="/ARGUS/download/">Download</a>
+    <a href="/ARGUS/changelog/">Changelog</a>
+    <a href="https://github.com/Sarthak-47/ARGUS">GitHub<span class="star" data-stat="stars"></span></a>
   </nav>
+  <div class="r">
+    <div class="themes" role="group" aria-label="Theme">
+      <button data-pick="vermilion" aria-label="Vermilion theme"><i style="background:#ff4a1c"></i></button>
+      <button data-pick="night" aria-label="Night theme"><i style="background:#4a57e0"></i></button>
+    </div>
+    <a class="go" href="/ARGUS/download/">Download</a>
+    <button class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  </div>
 </header>
 
-<section class="hero wrap">
-  <div class="crest" role="img" aria-label="Argus crest">
-    <img src="assets/argus-logo.png" alt="" style="filter:grayscale(1) opacity(.6);" />
+<main class="page" id="top">
+<header>
+  <div>
+    <h1>This slice is missing.</h1>
+    <p class="ld">There’s nothing at this address. It may have moved.</p>
+    <div class="cta"><a class="go" href="/ARGUS/">Go to the start</a><a class="alt" href="/ARGUS/docs/">Read the docs</a></div>
   </div>
-  <div class="eyebrow">404</div>
-  <h1 class="wordmark page">Even a hundred eyes missed this one.</h1>
-  <p class="sub">Whatever you were looking for isn't here. It might have moved.</p>
-  <div class="cta-row">
-    <a class="btn primary" href=".">Back home</a>
-    <a class="btn ghost" href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">View on GitHub</a>
-  </div>
-</section>
+  <svg class="cut" style="--gap:26px" viewBox="-102 -145 204 286" aria-hidden="true"><g style="--k:3"><path class="b3" d="M-88.3 46.9A100 100 0 0 0 88.3 46.9A90.3 36.7 0 0 0 -88.3 46.9Z"/><ellipse class="c3" cy="39.2" rx="90.3" ry="36.7"/></g><g style="--k:2"><path class="b2" d="M-100 -0A100 100 0 0 0 -88.3 46.9A90.3 36.7 0 0 0 88.3 46.9A100 100 0 0 0 100 -0A100 40.7 0 0 0 -100 -0Z"/><ellipse class="c2" cy="0" rx="100" ry="40.7"/></g><g style="--k:0"><path class="b0" d="M-88.3 -46.9A100 100 0 0 1 88.3 -46.9A90.3 36.7 0 0 1 -88.3 -46.9Z"/></g></svg>
+</header>
+</main>
 
 <footer>
-  <div class="meander" style="margin-bottom:40px;"></div>
-  <div class="wrap">
-    <div class="motto">It never slept. It saw everything.</div>
-    <div class="flinks">
-      <a href="docs/">Docs</a>
-      <a href="download/">Download</a>
-      <a href="changelog/">Changelog</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-    </div>
-    <div class="legal">© 2026 Argus. Built for the AI-agent era, not just the AI-code era.</div>
-  </div>
+  <a href="/ARGUS/docs/">Docs</a>
+  <a href="/ARGUS/download/">Download</a>
+  <a href="/ARGUS/changelog/">Changelog</a>
+  <a href="/ARGUS/security/">Security</a>
+  <a href="https://github.com/Sarthak-47/ARGUS">GitHub</a>
+  <a href="https://pypi.org/project/argus-panoptes/">PyPI</a>
+  <a href="https://github.com/Sarthak-47/ARGUS/blob/main/LICENSE">MIT licence</a>
 </footer>
 
+<script src="/ARGUS/assets/site.js"></script>
 </body>
 </html>

@@ -3,110 +3,96 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Download — Argus</title>
-<meta name="description" content="Download the Argus desktop app for Windows, macOS, or Linux, or install the CLI from PyPI. No account, no telemetry." />
+<title>Download Argus</title>
+<meta name="description" content="Get the Argus desktop app for Windows, macOS or Linux, or install the command line from PyPI. Free, with no account." />
 <link rel="canonical" href="https://sarthak-47.github.io/ARGUS/download/" />
-<meta property="og:title" content="Download — Argus" />
-<meta property="og:description" content="Download the Argus desktop app for Windows, macOS, or Linux, or install the CLI from PyPI. No account, no telemetry." />
-<meta property="og:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.png" />
+<meta property="og:title" content="Download Argus" />
+<meta property="og:description" content="Get the Argus desktop app for Windows, macOS or Linux, or install the command line from PyPI. Free, with no account." />
+<meta property="og:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.jpg" />
+<meta property="og:url" content="https://sarthak-47.github.io/ARGUS/download/" />
 <meta property="og:type" content="website" />
-<link rel="icon" type="image/png" href="../assets/argus-logo.png" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400;0,500;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Download Argus" />
+<meta name="twitter:description" content="Get the Argus desktop app for Windows, macOS or Linux, or install the command line from PyPI. Free, with no account." />
+<meta name="twitter:image" content="https://sarthak-47.github.io/ARGUS/assets/og-image.jpg" />
+<meta name="theme-color" content="#ff4a1c" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0a0b1f" media="(prefers-color-scheme: dark)" />
+<link rel="icon" type="image/svg+xml" href="../assets/argus.svg" />
+<link rel="apple-touch-icon" href="../assets/argus-logo.png" />
+<link rel="preload" href="../assets/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="../assets/fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+<script>document.documentElement.dataset.theme=(()=>{try{const t=localStorage.getItem("argus.theme");if(t==="night"||t==="vermilion")return t}catch{}return matchMedia("(prefers-color-scheme: dark)").matches?"night":"vermilion"})()</script>
 <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
+<a class="skip" href="#top">Skip to the content</a>
 
-<div class="meander top"></div>
-<header>
-  <nav class="wrap">
-    <div class="brand"><a href=".." style="display:flex;align-items:center;gap:12px;color:inherit;"><img src="../assets/argus-logo.png" alt="" />ARGUS</a></div>
-    <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-    <div class="links">
-      <a href="../docs/">Docs</a>
-      <a href="." class="active">Download</a>
-      <a href="../changelog/">Changelog</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-    </div>
+<header class="nav">
+  <a class="lg" href="../"><svg viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>Argus</a>
+  <nav id="nav" aria-label="Site">
+    <a href="../#layers">How it works</a>
+    <a href="../docs/">Docs</a>
+    <a href="../download/" aria-current="page">Download</a>
+    <a href="../changelog/">Changelog</a>
+    <a href="https://github.com/Sarthak-47/ARGUS">GitHub<span class="star" data-stat="stars"></span></a>
   </nav>
+  <div class="r">
+    <div class="themes" role="group" aria-label="Theme">
+      <button data-pick="vermilion" aria-label="Vermilion theme"><i style="background:#ff4a1c"></i></button>
+      <button data-pick="night" aria-label="Night theme"><i style="background:#4a57e0"></i></button>
+    </div>
+    <a class="go" href="../download/">Download</a>
+    <button class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  </div>
 </header>
 
-<section class="hero small wrap">
-  <div class="crest small"><img src="../assets/argus-logo.png" alt="" /></div>
-  <div class="eyebrow">v1.3.0 · Free · Open Source</div>
-  <h1 class="wordmark page">No account. No telemetry. Ever.</h1>
-  <p class="sub">Every installer below is built and published by the same public CI that builds every Argus release — see the <a href="https://github.com/Sarthak-47/ARGUS/blob/main/.github/workflows/desktop-release.yml" target="_blank" rel="noopener">workflow</a> yourself.</p>
-</section>
-
-<section class="num tight">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">01</span><span class="kicker">Desktop app</span></div>
-    <h2>The full engine, in a native shell.</h2>
-    <p class="lede">Tauri wraps the same Python engine that powers the CLI — live attack feed, reports, and settings, driving real scans, not demo data.</p>
-    <div class="os-grid">
-      <div class="os-card" data-os-card="Windows">
-        <h4>Windows</h4>
-        <p>NSIS installer (.exe) or MSI — x86_64</p>
-        <a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a>
-      </div>
-      <div class="os-card" data-os-card="macOS">
-        <h4>macOS</h4>
-        <p>Apple Silicon .dmg (M1+). Intel users can use the CLI or configure their own engine in Settings.</p>
-        <a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a>
-      </div>
-      <div class="os-card" data-os-card="Linux">
-        <h4>Linux</h4>
-        <p>.deb (Debian/Ubuntu) · .rpm (Fedora/RHEL) · .AppImage (any distro)</p>
-        <a href="https://github.com/Sarthak-47/ARGUS/releases/latest" target="_blank" rel="noopener">Latest release →</a>
-      </div>
-    </div>
-    <p style="font-size:15.5px; color:var(--dust);">All 7 installer assets are attached to every
-    <a href="https://github.com/Sarthak-47/ARGUS/releases" target="_blank" rel="noopener">GitHub release</a> —
-    the version number is baked into the filename, so grab whatever's newest from the releases page rather
-    than a link that goes stale next release.</p>
+<main class="page" id="top">
+<header>
+  <div>
+    <h1>Take the whole core home.</h1>
+    <p class="ld">Version <span data-version>1.3.0</span>. Free and open source, with no account and no tracking.</p>
   </div>
+  <svg class="cut" style="--gap:5px" viewBox="-102 -113.5 204 223" aria-hidden="true"><g style="--k:3"><path class="b3" d="M-88.3 46.9A100 100 0 0 0 88.3 46.9A90.3 36.7 0 0 0 -88.3 46.9Z"/><ellipse class="c3" cy="39.2" rx="90.3" ry="36.7"/></g><g style="--k:2"><path class="b2" d="M-100 -0A100 100 0 0 0 -88.3 46.9A90.3 36.7 0 0 0 88.3 46.9A100 100 0 0 0 100 -0A100 40.7 0 0 0 -100 -0Z"/><ellipse class="c2" cy="0" rx="100" ry="40.7"/></g><g style="--k:1"><path class="b1" d="M-88.3 -46.9A100 100 0 0 0 -100 -0A100 40.7 0 0 0 100 -0A100 100 0 0 0 88.3 -46.9A90.3 36.7 0 0 0 -88.3 -46.9Z"/><ellipse class="c1" cy="-39.2" rx="90.3" ry="36.7"/></g><g style="--k:0"><path class="b0" d="M-88.3 -46.9A100 100 0 0 1 88.3 -46.9A90.3 36.7 0 0 1 -88.3 -46.9Z"/></g></svg>
+</header>
+<div class="sheet">
+<h2>Desktop app</h2>
+<p>The scanner is built in, so there’s nothing else to install.</p>
+<ul class="stack os">
+<li class="q0" data-os-card="Windows"><h3>Windows</h3><p>Installer (.exe or .msi), 64-bit.</p><a class="go hit" href="https://github.com/Sarthak-47/ARGUS/releases/latest">Get the latest</a></li>
+<li class="q1" data-os-card="macOS"><h3>macOS</h3><p>Apple silicon (.dmg). On an Intel Mac, use the command line.</p><a class="go hit" href="https://github.com/Sarthak-47/ARGUS/releases/latest">Get the latest</a></li>
+<li class="q2" data-os-card="Linux"><h3>Linux</h3><p>.deb, .rpm or .AppImage, 64-bit.</p><a class="go hit" href="https://github.com/Sarthak-47/ARGUS/releases/latest">Get the latest</a></li>
+</ul>
+<p>Every file is built in public from <a href="https://github.com/Sarthak-47/ARGUS/blob/main/.github/workflows/desktop-release.yml">this workflow</a>. Older versions are on the <a href="https://github.com/Sarthak-47/ARGUS/releases">releases page</a>.</p>
+<section class="pair">
+<h2>Command line</h2>
+<div>
+<p>One package for every system, with Python 3.10 or newer.</p>
+<button class="cmd" aria-label="Copy the command pip install argus-panoptes"><code>pip install argus-panoptes</code><span aria-live="polite">Copy</span></button>
+<p>Then try <code>argus demo</code>, which attacks a broken app that comes with it.</p>
+<p>Add-ons: <code>pip install 'argus-panoptes[sandbox,browser,mcp]'</code> lets Argus start your app in Docker, drive a real browser, and serve your editor.</p>
+</div>
 </section>
-
-<section class="num alt tight">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">02</span><span class="kicker">Command line</span></div>
-    <h2>One package, every OS.</h2>
-    <div><code class="install" role="button" tabindex="0" aria-label="Copy install command" onclick="copyInstall(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyInstall(this);}"><span>pip install argus-panoptes</span><span class="copy">COPY</span></code></div>
-    <p class="lede" style="margin-top:0;">Then run <code style="font-family:var(--code); color:var(--clayHi);">argus demo</code> — a zero-setup showcase against a bundled, intentionally-vulnerable app, nothing external touched.</p>
-    <p style="font-size:15.5px; color:var(--dust);">Need the optional extras? <code style="font-family:var(--code);">pip install 'argus-panoptes[sandbox,browser,mcp]'</code> adds Docker sandboxing, JS-aware crawling, and the MCP server.</p>
-  </div>
+<section class="pair">
+<h2>Docker</h2>
+<div>
+<p>From a copy of the repository:</p>
+<pre><code>docker build -t argus .
+docker run --rm -v "$PWD:/src" argus scan /src --no-llm</code></pre>
+</div>
 </section>
-
-<section class="num tight">
-  <div class="wrap">
-    <div class="num-head"><span class="idx">03</span><span class="kicker">Docker</span></div>
-    <h2>Bundled Semgrep, zero local install.</h2>
-    <div class="terminal">
-      <div class="bar"><span></span><span></span><span></span></div>
-      <pre>docker build -t argus .
-docker run --rm -v "$PWD:/src" argus scan /src --no-llm</pre>
-    </div>
-  </div>
-</section>
+</div>
+</main>
 
 <footer>
-  <div class="meander" style="margin-bottom:40px;"></div>
-  <div class="wrap">
-    <div class="motto">It never slept. It saw everything.</div>
-    <div class="flinks">
-      <a href="../">Home</a>
-      <a href="../docs/">Docs</a>
-      <a href="../changelog/">Changelog</a>
-      <a href="../security/">Security</a>
-      <a href="https://github.com/Sarthak-47/ARGUS" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://pypi.org/project/argus-panoptes/" target="_blank" rel="noopener">PyPI</a>
-    </div>
-    <div class="legal">© 2026 Argus. Built for the AI-agent era, not just the AI-code era.</div>
-  </div>
+  <a href="../docs/">Docs</a>
+  <a href="../download/">Download</a>
+  <a href="../changelog/">Changelog</a>
+  <a href="../security/">Security</a>
+  <a href="https://github.com/Sarthak-47/ARGUS">GitHub</a>
+  <a href="https://pypi.org/project/argus-panoptes/">PyPI</a>
+  <a href="https://github.com/Sarthak-47/ARGUS/blob/main/LICENSE">MIT licence</a>
 </footer>
 
 <script src="../assets/site.js"></script>
-
 </body>
 </html>
