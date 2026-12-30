@@ -34,6 +34,7 @@ README = REPO / "README.md"
 SITE_CHANGELOG = REPO / "website" / "changelog" / "index.html"
 SITE_FEED = REPO / "website" / "changelog" / "feed.xml"
 SITE_DOWNLOAD = REPO / "website" / "download" / "index.html"
+SITE_DOCS = REPO / "website" / "docs" / "index.html"
 
 # How many releases the site renders inline. The rest stay one click away in
 # CHANGELOG.md on GitHub, which the page already links to — rendering all forty
@@ -125,9 +126,12 @@ def parse_changelog(text: str) -> list[Release]:
 
         if line.startswith("- "):
             section.bullets.append(line[2:].strip())
-        elif line.startswith("  ") and section.bullets and not after_blank:
-            # Continuation of the previous bullet.
-            section.bullets[-1] += " " + line.strip()
+        elif line.startswith("  ") and section.bullets:
+            # Part of the previous bullet. A nested bullet, or a paragraph after
+            # a blank line, is kept on a line of its own.
+            text = line.strip()
+            starts = text.startswith("- ") or after_blank
+            section.bullets[-1] += ("\n" if starts else " ") + text.removeprefix("- ")
         elif section.lead and not after_blank:
             section.lead[-1] += " " + line.strip()
         else:
@@ -166,7 +170,7 @@ def md_to_text(text: str) -> str:
     plain = LINK_RE.sub(r"\1", text)
     plain = BOLD_RE.sub(r"\1", plain)
     plain = ITALIC_RE.sub(r"\1", plain)
-    plain = CODE_RE.sub(r"\1", plain)
+    plain = CODE_RE.sub(r"\1", plain).replace("\n", " ")
     return html.escape(plain, quote=False)
 
 
@@ -174,23 +178,30 @@ def md_to_text(text: str) -> str:
 # rendering
 # --------------------------------------------------------------------------- #
 
+def render_bullet(bullet: str) -> str:
+    first, *nested = bullet.split("\n")
+    inner = "".join(f"<li>{md_to_html(b)}</li>" for b in nested)
+    return f"<li>{md_to_html(first)}{f'<ul>{inner}</ul>' if inner else ''}</li>"
+
+
 def render_site_entries(releases: list[Release]) -> str:
     out: list[str] = []
     for release in releases[:SITE_RELEASES]:
-        out.append('    <div class="rel-entry">')
-        out.append(f"      <h3>{release.version}</h3>")
-        out.append(f'      <span class="date">{release.date}</span>')
+        day = datetime.strptime(release.date, "%Y-%m-%d")
+        out.append(f'<article class="rel" id="v{release.version}">')
+        out.append(f'  <h2>{release.version}<time datetime="{release.date}">{day.day} {day:%B %Y}</time></h2>')
+        out.append("  <div>")
         for section in release.sections:
             if section.name:
-                out.append(f"      <h4>{section.name}</h4>")
+                out.append(f"    <h3>{section.name}</h3>")
             for lead in section.lead:
-                out.append(f"      <p>{md_to_html(lead)}</p>")
+                out.append(f"    <p>{md_to_html(lead)}</p>")
             if section.bullets:
-                out.append("      <ul>")
-                for bullet in section.bullets:
-                    out.append(f"        <li>{md_to_html(bullet)}</li>")
-                out.append("      </ul>")
-        out.append("    </div>")
+                out.append("    <ul>")
+                out.extend(f"      {render_bullet(bullet)}" for bullet in section.bullets)
+                out.append("    </ul>")
+        out.append("  </div>")
+        out.append("</article>")
         out.append("")
     return "\n".join(out)
 
@@ -256,9 +267,12 @@ def build_updates(version: str, releases: list[Release]) -> dict[Path, str]:
 
     download = SITE_DOWNLOAD.read_text(encoding="utf-8")
     download = re.sub(
-        r'(<div class="eyebrow">v)\d+\.\d+\.\d+', rf"\g<1>{version}", download
+        r"(<span data-version>)\d+\.\d+\.\d+", rf"\g<1>{version}", download
     )
     updates[SITE_DOWNLOAD] = download
+
+    docs = SITE_DOCS.read_text(encoding="utf-8")
+    updates[SITE_DOCS] = re.sub(r"(rev: v)\d+\.\d+\.\d+", rf"\g<1>{version}", docs)
 
     page = SITE_CHANGELOG.read_text(encoding="utf-8")
     updates[SITE_CHANGELOG] = replace_between(
