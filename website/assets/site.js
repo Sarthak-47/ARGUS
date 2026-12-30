@@ -1,119 +1,74 @@
-// Shared behavior across every page — safe to include everywhere; each piece
-// no-ops if its target element isn't on the current page.
+// Behaviour every page shares. Each piece does nothing if its element isn't
+// on the page. The home page's 3D core is separate (core.js, built from gui/site).
 
-function copyInstall(el){
-  const text = el.querySelector('span').textContent;
-  navigator.clipboard?.writeText(text);
-  const label = el.querySelector('.copy');
-  const prev = label.textContent;
-  label.textContent = 'COPIED';
-  setTimeout(() => { label.textContent = prev; }, 1400);
-}
-
-// ---- mobile nav -----------------------------------------------------------
-(function mobileNav(){
-  const toggle = document.querySelector('.nav-toggle');
-  const links = document.querySelector('nav .links');
-  if (!toggle || !links) return;
-  toggle.addEventListener('click', () => {
-    const open = links.classList.toggle('open');
-    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-  });
-  links.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
-    links.classList.remove('open');
-    toggle.setAttribute('aria-expanded', 'false');
+/* ---- theme: the visitor's choice, or their system's ---- */
+(() => {
+  const root = document.documentElement, buttons = document.querySelectorAll("[data-pick]");
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const stored = () => { try { return localStorage.getItem("argus.theme"); } catch { return null; } };
+  const show = () => buttons.forEach((b) => b.setAttribute("aria-pressed", b.dataset.pick === root.dataset.theme));
+  buttons.forEach((b) => b.addEventListener("click", () => {
+    root.dataset.theme = b.dataset.pick;
+    try { localStorage.setItem("argus.theme", b.dataset.pick); } catch { /* just not remembered */ }
+    show();
   }));
+  dark.addEventListener("change", () => { if (!stored()) { root.dataset.theme = dark.matches ? "night" : "vermilion"; show(); } });
+  show();
 })();
 
-// ---- OS-aware download CTA -------------------------------------------------
-// Detects the visitor's platform and tailors the primary download button's
-// label (and, on the download page, which OS card is marked "recommended")
-// — still links to /releases/latest either way, since a specific asset
-// filename bakes in the version number and would go stale next release.
-function detectOS(){
-  const ua = navigator.userAgent || '';
-  const platform = navigator.platform || '';
-  if (/Mac|iPhone|iPad|iPod/.test(platform) || /Mac OS X/.test(ua)) return 'macOS';
-  if (/Win/.test(platform) || /Windows/.test(ua)) return 'Windows';
-  if (/Linux/.test(platform) || /Linux/.test(ua)) return 'Linux';
-  return null;
-}
+/* ---- copy a command ---- */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".cmd");
+  if (!b) return;
+  const code = b.querySelector("code"), label = b.querySelector("span");
+  const say = (word) => { label.textContent = word; setTimeout(() => { label.textContent = "Copy"; }, 1500); };
+  const select = () => { getSelection().selectAllChildren(code); say("Selected"); };
+  navigator.clipboard ? navigator.clipboard.writeText(code.textContent).then(() => say("Copied"), select) : select();
+});
 
-(function osAwareCTA(){
-  const os = detectOS();
+/* ---- menu on small screens ---- */
+(() => {
+  const menu = document.querySelector(".menu"), nav = document.querySelector(".nav nav");
+  if (!menu || !nav) return;
+  const set = (open) => { nav.classList.toggle("open", open); menu.setAttribute("aria-expanded", open); };
+  menu.addEventListener("click", () => set(!nav.classList.contains("open")));
+  nav.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.classList.contains("open")) { set(false); menu.focus(); } });
+})();
+
+/* ---- the visitor's own system. Links still go to the latest release, because
+   each file's name carries its version and would go stale. ---- */
+(() => {
+  const ua = `${navigator.platform || ""} ${navigator.userAgent || ""}`;
+  const os = /iPhone|iPad|iPod|Android/.test(ua) ? null : /Mac/.test(ua) ? "macOS" : /Win/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : null;
   if (!os) return;
-
-  const heroBtn = document.querySelector('[data-os-download]');
-  if (heroBtn) heroBtn.textContent = `Download for ${os}`;
-
-  document.querySelectorAll('[data-os-card]').forEach(card => {
-    if (card.getAttribute('data-os-card') === os) {
-      card.classList.add('recommended');
-      const badge = document.createElement('span');
-      badge.className = 'os-badge';
-      badge.textContent = 'Recommended for you';
-      card.prepend(badge);
-    }
-  });
+  document.querySelectorAll("[data-os-download]").forEach((b) => { b.textContent = `Download for ${os}`; });
+  document.querySelectorAll(`[data-os-card="${os}"] p`).forEach((p) => { p.insertAdjacentHTML("afterbegin", '<span class="yours">Yours.</span> '); });
 })();
 
-// ---- live GitHub stars ------------------------------------------------------
-(function liveStars(){
+/* ---- GitHub stars ---- */
+(() => {
   const el = document.querySelector('[data-stat="stars"]');
   if (!el) return;
-  fetch('https://api.github.com/repos/Sarthak-47/ARGUS')
-    .then(r => r.ok ? r.json() : Promise.reject())
-    .then(data => {
-      if (typeof data.stargazers_count === 'number') {
-        el.textContent = data.stargazers_count.toLocaleString();
-      }
+  fetch("https://api.github.com/repos/Sarthak-47/ARGUS")
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((d) => {
+      if (d.stargazers_count > 0) el.textContent = ` ${d.stargazers_count.toLocaleString()} ${d.stargazers_count === 1 ? "star" : "stars"}`;
     })
-    .catch(() => { el.closest('.stat')?.remove(); });
+    .catch(() => {});
 })();
 
-// ---- the attack swarm grid (home page only) --------------------------------
-(function swarmGrid(){
-  const grid = document.getElementById('swarm-grid');
-  if (!grid) return;
-
-  const AGENTS = [
-    ["ReconBot","Maps the attack surface — links, forms, headers — before anything else runs."],
-    ["CrawlerBot","Wordlist-based discovery for backup files, admin panels, and forgotten endpoints."],
-    ["Injector","SQL, NoSQL, and command injection — error-based, boolean-blind, and time-based."],
-    ["AuthBreaker","JWT forgery, weak secrets, broken session and MFA logic."],
-    ["IDORHunter","Insecure direct object references — reading what isn't yours."],
-    ["AuthzTester","Broken object/function-level authorization — BOLA/BFLA across two identities."],
-    ["XSSHunter","Reflected, stored, and DOM-based cross-site scripting."],
-    ["SSRFProber","Server-side request forgery, including blind confirmation via callback."],
-    ["HeaderPoker","CORS misconfiguration and access-control bypass headers."],
-    ["CSRFHunter","Missing tokens, clickjacking, forced state change."],
-    ["FileAttacker","Upload abuse and path traversal — arbitrary file read/write."],
-    ["DataExposure","Excessive data exposure — secrets and PII leaking through API responses."],
-    ["Fuzzer","Parameter fuzzing across every discovered endpoint."],
-    ["RaceCondition","Concurrency bugs — double-spends, missing locks."],
-    ["GraphQLAgent","Introspection abuse, batching attacks, depth-limit bypass."],
-    ["WebSocketAgent","Origin validation and message-injection over WebSockets."],
-    ["MCPSecurityAgent","Tool poisoning and dangerous capabilities in exposed MCP servers."],
-    ["PromptInjectionAgent","Fires a canary token at your app's AI features to prove injection."],
-    ["BusinessLogicAgent","LLM-reasoned abuse of app-specific workflow rules."],
-  ];
-
-  AGENTS.forEach(([name, desc]) => {
-    const card = document.createElement('div');
-    card.className = 'agent';
-    card.setAttribute('tabindex', '0');
-    card.innerHTML = `
-      <div class="face">
-        <svg viewBox="0 0 24 15" width="26" height="16" aria-hidden="true">
-          <g fill="none" stroke="#C9A227" stroke-width="1.6">
-            <path d="M2 7.5 Q12 1 22 7.5 Q12 14 2 7.5 Z" />
-            <circle cx="12" cy="7.5" r="2.6" fill="#7A6520" stroke="none" />
-          </g>
-        </svg>
-        <div class="name">${name}</div>
-      </div>
-      <div class="desc">${desc}</div>
-    `;
-    grid.appendChild(card);
-  });
+/* ---- docs: mark the section being read ---- */
+(() => {
+  const links = [...document.querySelectorAll(".docs > nav a")];
+  if (!links.length) return;
+  const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
+  const mark = () => {
+    let k = 0;
+    heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 160) k = i; });
+    if (innerHeight + scrollY > document.body.scrollHeight - 4) k = links.length - 1;
+    links.forEach((a, i) => (i === k ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+  };
+  addEventListener("scroll", mark, { passive: true });
+  mark();
 })();
