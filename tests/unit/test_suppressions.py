@@ -95,3 +95,24 @@ def test_apply_suppressions_noop_when_nothing_recorded():
     visible, suppressed_count = apply_suppressions("repo", findings)
     assert visible == findings
     assert suppressed_count == 0
+
+
+def test_suppress_by_id_and_bring_back():
+    # Two findings with one title: the title alone can't say which, the id can.
+    from argus.commands.suppress_cmd import run_suppress
+    from argus.models import ScanResult
+    from argus.state import load_result, save_result
+
+    result = ScanResult(target="repo")
+    for name in ("a.py", "b.py"):
+        result.add(Finding(title="Hardcoded secret", severity=Severity.HIGH, file=name, line=1))
+    save_result(result)
+    second = load_result().findings[1]
+
+    run_suppress(second.id, "ignored", "test key", None)
+    assert [e["location"] for e in list_for("repo")] == ["b.py"]
+    assert load_result().findings[1].metadata["lifecycle_status"] == "ignored"
+
+    run_suppress(second.id, "open", "", None)
+    assert list_for("repo") == []
+    assert "lifecycle_status" not in load_result().findings[1].metadata

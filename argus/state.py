@@ -90,17 +90,41 @@ def load_history(target: str | None = None, limit: int = 50) -> list[dict]:
     return entries[-limit:]
 
 
-def save_result(result: ScanResult) -> Path:
+def save_result(result: ScanResult, *, supersede: bool = False) -> Path:
+    """Save ``result`` as the last scan and add it to the history.
+
+    ``supersede=True`` replaces the entry saved moments ago by the same run: a
+    full audit saves its code-reading results before the attack starts, then
+    saves again with both. Without it the audit would be compared against its
+    own first half and show up twice in the history.
+    """
     path = last_scan_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
+    if path.exists() and not supersede:
         try:
             shutil.copyfile(path, previous_scan_path())
         except OSError:
             pass  # best-effort — `argus compare` degrades to "no prior scan", not a crash
     path.write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+    if supersede:
+        _drop_last_history(result.target)
     append_history(result)
     return path
+
+
+def update_last(result: ScanResult) -> None:
+    """Rewrite the last scan in place (a finding was dismissed or brought back)."""
+    last_scan_path().write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+
+
+def _drop_last_history(target: str) -> None:
+    try:
+        path = history_path()
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if lines and json.loads(lines[-1]).get("target") == target:
+            path.write_text("".join(ln + "\n" for ln in lines[:-1]), encoding="utf-8")
+    except (OSError, json.JSONDecodeError):
+        pass
 
 
 def _deserialize(data: dict) -> ScanResult:
@@ -110,6 +134,8 @@ def _deserialize(data: dict) -> ScanResult:
     result.llm_provider = data.get("llm_provider")
     result.errors = data.get("errors", [])
     result.sbom_components = data.get("sbom_components", [])
+    result.layers = data.get("layers", [])
+    result.agents = data.get("agents", [])
 
     cm = data.get("codebase_map")
     if cm:
@@ -149,6 +175,9 @@ def _deserialize(data: dict) -> ScanResult:
             confirmed=fd.get("confirmed", False),
             metadata=fd.get("metadata", {}),
         )
+        # Keep the id: chains, traces and `argus suppress` refer to findings by it.
+        f.id = fd.get("id") or f.id
+        f.created_at = fd.get("created_at") or f.created_at
         result.add(f)
     return result
 
