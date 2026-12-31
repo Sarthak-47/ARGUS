@@ -121,7 +121,7 @@ def check_change(root: Path, file: str, before: bytes, after: bytes, f: Finding)
     routes = {r for x in was for r in x.metadata.get("routes", [])}
     left = [r for x in now for r in x.metadata.get("routes", [])]
     if now and routes and len(left) < len(routes):
-        return _answer(OPEN, f"This fixes {len(routes) - len(left)} of {len(routes)} routes. Still open: "
+        return _answer(OPEN, f"This fixes {len(routes) - len(left)} of {len(routes)} routes. Left to fix: "
                              f"{', '.join(left[:4])}.")
     if len(now) >= len(was):
         return _answer(OPEN, "On a private copy, Argus still finds this after the change.")
@@ -131,6 +131,6 @@ def check_change(root: Path, file: str, before: bytes, after: bytes, f: Finding)
     if worse:
         return _answer(UNPROVEN, f"The change closes this one, but Argus then finds something new: {worse[0]}.")
     if f.category == "secret":
-        return _answer(CLOSES, "The secret is gone from this file. Replace the key too: anyone who saw the old one "
-                               "can still use it.")
+        return {**_answer(CLOSES, "The secret is gone from this file. Replace the key too: anyone who saw the old "
+                                  "one can still use it."), "more_to_do": True}
     return _answer(CLOSES, "On a private copy, the check that found this no longer does.")
