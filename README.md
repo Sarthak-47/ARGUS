@@ -439,8 +439,9 @@ machine through Ollama.
   Actions analysis (template injection, `pull_request_target` + PR checkout, `toJSON(secrets)`,
   unpinned actions), Supabase and Firebase access rules (row security, open policies, exposed
   service key; read from files, never from your database), PHP, Java and Ruby (visitor input followed
-  to queries, commands, files and pages; logins and ownership in Laravel, Spring and Rails; known
-  holes in Composer, Bundler, Maven and Gradle packages), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
+  to queries, commands, files and pages), logins and ownership (Express, Next.js, NestJS, tRPC,
+  FastAPI, Flask, Django, Laravel, Spring and Rails: read from the code, nothing is attacked), known
+  holes in Composer, Bundler, Maven and Gradle packages, editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
   hooks and permissions, dev containers), pickled model files scanned without unpickling,
   license allow/deny policy, secret detection, LLM reasoning
   (`--deep` free-form review, `--taint` source-to-sink taint tracing), reports (HTML/JSON/

@@ -169,6 +169,13 @@ def test_flask(tmp_path):
     assert scan(tmp_path, {"app.py": "from flask import x\ndef ("}) == []
 
 
+def test_python_owner_passed_as_an_argument(tmp_path):
+    app = ("from flask import Flask\n\n@app.route('/orders/<int:id>', methods=['DELETE'])\n@login_required\ndef remove(id):\n"
+           "    db.session.delete(Order.query.filter_by(id=id, user=current_user).first())\n")
+    assert scan(tmp_path, {"app.py": app}) == []
+    assert scan(tmp_path, {"app.py": app.replace(", user=current_user", "")}) == [("no-owner", "app.py", 5)]
+
+
 def test_tests_and_vendored_code_are_skipped(tmp_path):
     bad = LOGIN + SAFE + "router.post('/x', async (req, res) => { await prisma.x.create({}); });"
     assert scan(tmp_path, {"tests/a.js": bad, "node_modules/a/b.js": bad, "a.test.js": bad}) == []
