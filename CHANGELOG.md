@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.15.0] — 2027-01-01
+
 Argus notices when code checks one organisation and then opens a record of another.
 
 ### Added

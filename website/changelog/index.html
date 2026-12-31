@@ -57,6 +57,21 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.15.0">
+  <h2>1.15.0<time datetime="2027-01-01">1 January 2027</time></h2>
+  <div>
+    <p>Argus notices when code checks one organisation and then opens a record of another.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Another organisation's record.</b> Some code checks that you belong to the organisation you name, then opens an invoice or an invitation by its id alone. You could name your own organisation and somebody else's invoice. Argus now points this out in tRPC, Next.js, Express and NestJS code, also when the work happens in a service. It only reads the code, and stays silent when it can't tell.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li>The benchmark gives the same score on every system. Broken Crystals showed 7 of 48 on Linux and 8 of 48 on Windows, for the same findings: one of them was counted for the wrong question. 8 is right.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.14.0">
   <h2>1.14.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -403,18 +418,6 @@
     <h3>Changed</h3>
     <ul>
       <li>New app icon and logo mark (the eye-covered figure inside a compass ring) across every platform (Windows .ico, macOS .icns, all PNG sizes) and the in-app mark on the Live Attack idle screen.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.29">
-  <h2>1.2.29<time datetime="2026-08-13">13 August 2026</time></h2>
-  <div>
-    <h3>Changed</h3>
-    <ul>
-      <li>GUI: removed the "estimated watch" duration on Set the Watch — it was computed from placeholder multipliers with no real timing data behind them (a Deep sweep of the full roster showed 6.7h, which read as absurd).</li>
-      <li>GUI: Live Attack now shows real per-agent completion. Every attack agent already emits its own "sweep complete" event when it finishes; that was streaming into the feed unused. Agent tiles now show a DONE tag and stop their running animation once that real event lands.</li>
-      <li>GUI: Dashboard's posture panel now reads "of 19" (the real attack-agent roster size) instead of "of 51" (the vulnerability-class catalogue the eye field itself binds to) — those are two different real counts, and showing 51 next to "19 agents" elsewhere in the app read as inconsistent.</li>
     </ul>
   </div>
 </article>
