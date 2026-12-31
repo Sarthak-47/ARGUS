@@ -57,6 +57,17 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.7.0">
+  <h2>1.7.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus now tries a fix before you save it, and tells you whether it works.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Fixes are tried first.</b> Argus makes the change on a private copy, repeats the check that found the problem, and says <b>Closes the hole</b>, <b>Still open</b> or <b>Not proven</b>. It works in the app and in <code>argus fix</code>. The copy is deleted afterwards, and none of your code is run. A hole that an attack found stays "Not proven" until you attack the running app again.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.6.0">
   <h2>1.6.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -351,16 +362,6 @@
     <h3>Fixed</h3>
     <ul>
       <li><b>Reports no longer show a misleading "closed since" diff across different targets.</b> A live-URL attack could display a previous <em>local code scan's</em> findings (SQL injection, YAML deserialisation, etc. — things a URL attack can't produce) as if they'd been fixed on the current target. The since-last-scan diff now renders only when the previous scan was the same target.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.21">
-  <h2>1.2.21<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Added</h3>
-    <ul>
-      <li><b>A fresh desktop install now starts with an empty Recent Scans list.</b> Scan history lives in <code>~/.argus</code> (which survives an uninstall/reinstall), so a reinstalled app used to show the previous install's scans. The app now records each install's moment and shows only scans run after it; a reinstall resets the list, and new scans accumulate from there. The CLI's <code>argus history</code> still shows everything.</li>
     </ul>
   </div>
 </article>
