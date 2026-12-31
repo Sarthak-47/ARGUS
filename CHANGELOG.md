@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-31
+
 Argus now reads your Supabase and Firebase access rules and tells you who can
 reach your data. It only reads your project's files: it never connects to your
 database or uses a key it finds.
