@@ -155,15 +155,16 @@
 <section class="s misses" data-look="misses">
   <div class="w">
     <h2>We publish what it misses.</h2>
-    <p class="ld">Every release attacks four apps that are broken on purpose, and one that isn’t. This is v1.4.0, counted against each app’s known holes.</p>
+    <p class="ld">Every release attacks four apps that are broken on purpose, and one that isn’t. This is v1.9.0, counted against each app’s known holes.</p>
     <dl>
       <dt>14 of 14</dt><dd>Argus’s own demo app</dd>
-      <dt>6 of 6</dt><dd>DVWA</dd>
-      <dt>3 of 7</dt><dd>OWASP Juice Shop <span>Missed cross-site scripting, other people’s baskets, weak tokens and an open API schema.</span></dd>
-      <dt>3 of 5</dt><dd>VAmPI <span>Missed other people’s data and weak tokens.</span></dd>
+      <dt>4 of 6</dt><dd>DVWA <span>Missed command injection and forged requests.</span></dd>
+      <dt>3 of 6</dt><dd>OWASP Juice Shop <span>Missed cross-site scripting, other people’s baskets and weak tokens.</span></dd>
+      <dt>1 of 5</dt><dd>VAmPI <span>Missed SQL injection, other people’s books, weak tokens and missing rate limits.</span></dd>
+      <dt>5 of 55</dt><dd>DVWS-Node, only reading its code <span>Argus was never tuned on it, so this is the fairest number here.</span></dd>
       <dt>0</dt><dd>False alarms on a clean app</dd>
     </dl>
-    <p><a href="https://github.com/Sarthak-47/ARGUS/actions/workflows/benchmark.yml">See every run</a></p>
+    <p>Some scores are lower than before because we corrected questions that were too easy on Argus. <a href="https://github.com/Sarthak-47/ARGUS/actions/workflows/benchmark.yml">See every run</a></p>
   </div>
 </section>
 <section class="s" data-look="aside">

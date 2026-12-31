@@ -125,6 +125,7 @@ GitHub's REST API), but every other command is platform-agnostic.
 
 `argus benchmark` runs the swarm against known-vulnerable apps (OWASP Juice
 Shop, DVWA, VAmPI, plus Argus's own bundled demo target) and reports a real
-detection rate. See [`.github/workflows/benchmark.yml`](../.github/workflows/benchmark.yml)
+detection rate. The `*_code` cases only read the code of broken projects, at a
+fixed commit. The report lists which finding earned each point. See [`.github/workflows/benchmark.yml`](../.github/workflows/benchmark.yml)
 for the CI wiring, or [ROADMAP.md](../ROADMAP.md) for the current published
 numbers.

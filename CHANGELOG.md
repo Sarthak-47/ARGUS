@@ -23,9 +23,13 @@ fairer questions, including on an app it was never tuned for.
 ### Changed
 - **Fairer benchmark questions.** Juice Shop was asked about GraphQL, which it
   doesn't have. DVWA's command injection point could be earned by a second SQL
-  finding, and its missing headers by any setup problem. VAmPI had a question
-  about numeric ids it doesn't use, and none about rate limiting. Scores from
-  before 1.9.0 can't be compared with later ones.
+  finding, its CSRF point by a clickjacking one, and its missing headers by any
+  setup problem. VAmPI's SQL injection point could go to a finding on the wrong
+  address, it had a question about numeric ids it doesn't use, and none about
+  rate limiting. Most of these flattered Argus, so DVWA and VAmPI now score
+  lower. Scores from before 1.9.0 can't be compared with later ones.
+- The new checks were written after reading NodeGoat, DVNA and VAmPI, so their
+  scores flatter Argus too. DVWS-Node was never used for that: 5 of 55.
 
 ### Fixed
 - **Far fewer false secret alarms.** Made-up passwords in tests, `${VARIABLE}`
