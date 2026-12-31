@@ -57,6 +57,31 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.14.0">
+  <h2>1.14.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus reads more of your Django and tRPC addresses, and the benchmark now covers Django, NestJS and tRPC. The scores are low, and we show them.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Three new benchmark apps Argus had never seen:</b> DjanGoat (Django), Broken Crystals (NestJS) and Dokploy 0.29.8 (tRPC). The lists of known holes were written and saved before the first scan.</li>
+      <li><b>The scores:</b> 5 of 12, 8 of 48 and 0 of 20. None of the points come from the login and ownership checks added in 1.13.0. The README says what they missed.</li>
+      <li>There is no practice app for tRPC, so Dokploy is a real app at an older version, scored against its own published security reports.</li>
+    </ul>
+    <h3>Changed</h3>
+    <ul>
+      <li>A benchmark question can name the exact address or procedure, so a finding about a different one can't earn the point.</li>
+      <li><code>--min-detection-rate</code> leaves out a benchmark app where Argus finds nothing yet. The report still shows its score.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li><b>tRPC procedures made by a function,</b> such as <code>withPermission("server", "delete")</code>, were never read. Now they are, with what the function checks. In one app that is 226 addresses instead of 66. It also ends a mistake where such a procedure could be taken for one that anyone may call.</li>
+      <li><b>Nested Django addresses keep their first part,</b> also when the urls are imported under another name or listed in the same file.</li>
+      <li><b>NestJS markers that only say how to log in,</b> such as which kind of token, no longer count as a permission check.</li>
+      <li>The benchmark scores stay the same after these fixes. Telling whether a check is good enough is still the hard part.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.13.0">
   <h2>1.13.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -390,18 +415,6 @@
       <li>GUI: removed the "estimated watch" duration on Set the Watch — it was computed from placeholder multipliers with no real timing data behind them (a Deep sweep of the full roster showed 6.7h, which read as absurd).</li>
       <li>GUI: Live Attack now shows real per-agent completion. Every attack agent already emits its own "sweep complete" event when it finishes; that was streaming into the feed unused. Agent tiles now show a DONE tag and stop their running animation once that real event lands.</li>
       <li>GUI: Dashboard's posture panel now reads "of 19" (the real attack-agent roster size) instead of "of 51" (the vulnerability-class catalogue the eye field itself binds to) — those are two different real counts, and showing 51 next to "19 agents" elsewhere in the app read as inconsistent.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.28">
-  <h2>1.2.28<time datetime="2026-08-13">13 August 2026</time></h2>
-  <div>
-    <h3>Changed</h3>
-    <ul>
-      <li>GUI: redesigned all three screens (The Watch, Set the Watch, The Register) to the pinned "keeper's watch-ledger" visual world — dotted-leader rows, Bodoni Moda/IBM Plex Mono typography, a single gold accent with grave-red reserved for critical findings, no cards/gradients/glow.</li>
-      <li>GUI: the hundred-eyes field on The Watch is a real rotating Fibonacci-sphere canvas (ported from the pinned design reference), sized and positioned correctly regardless of window size; every screen now fits the app window with no page-level scrolling, with only genuinely long lists (agent roster, findings) scrolling in their own bounded lane.</li>
-      <li>GUI: raised the desktop window's minimum size (960×640 → 1180×760) to match what the redesigned layout actually needs.</li>
     </ul>
   </div>
 </article>

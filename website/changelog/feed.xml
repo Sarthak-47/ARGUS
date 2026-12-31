@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.14.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.14.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.14.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Argus reads more of your Django and tRPC addresses, and the benchmark now covers Django, NestJS and tRPC. The scores are low, and we show them.</description>
+    </item>
+    <item>
       <title>1.13.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.13.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.13.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.29</guid>
       <pubDate>Thu, 13 Aug 2026 00:00:00 GMT</pubDate>
       <description>GUI: removed the "estimated watch" duration on Set the Watch — it was computed from placeholder multipliers with no real timing data behind them (a Deep sweep of the full roster showed 6.7h, which read as absurd).</description>
-    </item>
-    <item>
-      <title>1.2.28</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.28</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.28</guid>
-      <pubDate>Thu, 13 Aug 2026 00:00:00 GMT</pubDate>
-      <description>GUI: redesigned all three screens (The Watch, Set the Watch, The Register) to the pinned "keeper's watch-ledger" visual world — dotted-leader rows, Bodoni Moda/IBM Plex Mono typography, a single gold accent with grave-red reserved for critical findings, no cards/gradients/glow.</description>
     </item>
 <!-- items:end -->
   </channel>

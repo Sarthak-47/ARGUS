@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-31
+
 Argus reads more of your Django and tRPC addresses, and the benchmark now covers
 Django, NestJS and tRPC. The scores are low, and we show them.
 
