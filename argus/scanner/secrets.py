@@ -9,6 +9,8 @@ All deterministic; runs with zero LLM cost.
 
 from __future__ import annotations
 
+import base64
+import json
 import math
 import re
 from pathlib import Path
@@ -45,6 +47,7 @@ _SECRET_PATTERNS: list[tuple[str, Severity, re.Pattern]] = [
     ("OpenAI API Key", Severity.CRITICAL,
      re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{20,}T3BlbkFJ[A-Za-z0-9_\-]{20,}")),
     ("Anthropic API Key", Severity.CRITICAL, re.compile(r"\bsk-ant-[0-9A-Za-z_\-]{20,}\b")),
+    ("Supabase service key", Severity.CRITICAL, re.compile(r"\bsb_secret_[0-9A-Za-z_\-]{20,}")),
     ("Private Key Block", Severity.CRITICAL, re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
     ("JWT", Severity.MEDIUM, re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b")),
     ("DB Connection String w/ creds", Severity.HIGH, re.compile(r"(?i)(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp)://([^\s:@/]+):([^\s:@/]+)@")),
@@ -62,7 +65,9 @@ _ALWAYS_SCAN = {".env", "dockerfile", "docker-compose.yml", "docker-compose.yaml
 MAX_FILE_BYTES = 1_500_000
 
 # Tokens that indicate a placeholder rather than a real secret.
-_PLACEHOLDER = re.compile(r"(?i)(your[_-]?|example|placeholder|changeme|xxx+|<.*>|\bdummy\b|\bsample\b|\.\.\.)")
+_PLACEHOLDER = re.compile(r"(?i)(your[_-]?|example|placeholder|changeme|xxx+|<.*>|\bdummy\b|\bsample\b|\.\.\.|"
+                          # Supabase's config.toml names a variable: key = "env(NAME)"
+                          r"[\"']env\(\w+\)[\"'])")
 
 # A very common README/.env.example convention: the credential's VALUE is
 # literally the field's own name in caps — postgresql://USER:PASSWORD@HOST — no
@@ -174,6 +179,27 @@ def _looks_like_hash(token: str) -> bool:
     return len(token) in _HASH_LEN and bool(_HEX_ONLY.match(token))
 
 
+def _supabase_role(token: str) -> str | None:
+    """The role inside a Supabase key, which is a JWT anyone can read."""
+    try:
+        body = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (ValueError, IndexError):
+        return None
+    if not isinstance(claims, dict) or not str(claims.get("iss", "")).startswith("supabase"):
+        return None
+    # The keys every local Supabase install shares protect nothing.
+    return "anon" if claims["iss"] == "supabase-demo" else claims.get("role")
+
+
+def _classify(label: str, sev: Severity, token: str) -> tuple[str, Severity] | None:
+    """Tell Supabase's two keys apart: None for the one meant to be public."""
+    role = _supabase_role(token) if label == "JWT" else None
+    if role == "anon":
+        return None
+    return ("Supabase service key", Severity.CRITICAL) if role == "service_role" else (label, sev)
+
+
 def _scan_text(rel: str, text: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = text.splitlines()
@@ -198,6 +224,11 @@ def _scan_text(rel: str, text: str) -> list[Finding]:
                 continue
             if label == "DB Connection String w/ creds" and _looks_like_placeholder_pair(m.group(1), m.group(2)):
                 continue
+            kind = _classify(label, sev, m.group())
+            if kind is None:
+                seen.add((label, idx))  # known and harmless: no entropy hit either
+                continue
+            label, sev = kind
             key = (label, idx)
             if key in seen:
                 continue
@@ -333,6 +364,10 @@ def scan_git_history(root: Path, max_commits: int = 200) -> list[Finding]:
                     continue
                 if label == "DB Connection String w/ creds" and _looks_like_placeholder_pair(m.group(1), m.group(2)):
                     continue
+                kind = _classify(label, sev, m.group())
+                if kind is None:
+                    continue
+                label, sev = kind
                 dedupe = f"{label}:{m.group(0)[:12]}"
                 if dedupe in seen:
                     continue

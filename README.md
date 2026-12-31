@@ -82,7 +82,7 @@ Risk Score 98/100  [CRITICAL]
 
 | Phase | What it does |
 |---|---|
-| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
+| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, Supabase and Firebase access rules, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
 | **2 · Attack Agent** | Points a swarm of **21 specialised agents** at the running app — orchestrated in a loop, with an out-of-band callback server to confirm *blind* vulnerabilities, and every confirmed finding carries a runnable proof-of-concept (curl command + real request/response), not just a description. |
 
 ### The attack swarm
@@ -418,7 +418,8 @@ machine through Ollama.
   scripts, env-secret exfiltration, sensitive-path writes), known-malware packages (OSV `MAL-`
   advisories, transitive packages included) and dependency-confusion / made-up names, GitHub
   Actions analysis (template injection, `pull_request_target` + PR checkout, `toJSON(secrets)`,
-  unpinned actions), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
+  unpinned actions), Supabase and Firebase access rules (row security, open policies, exposed
+  service key; read from files, never from your database), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
   hooks and permissions, dev containers), pickled model files scanned without unpickling,
   license allow/deny policy, secret detection, LLM reasoning
   (`--deep` free-form review, `--taint` source-to-sink taint tracing), reports (HTML/JSON/
@@ -476,14 +477,14 @@ real bugs: `argus demo`'s advertised `INJECTOR:SQLI-ERROR` output wasn't
 actually firing until the ground truth exposed it, and a category mismatch was
 silently hiding a real detection.
 
-The latest published run (v1.3.0, on GitHub's own runners, against real Docker targets):
+The latest published run (v1.4.0, on GitHub's own runners, against real Docker targets):
 
 | App | Found | Missed |
 |---|---|---|
 | `argus_demo` (bundled) | **14 of 14** | |
 | `dvwa` | **6 of 6** | |
 | `juice_shop` | **3 of 7** | Cross-site scripting, other people's baskets (IDOR), weak tokens, an open API schema |
-| `vampi` | **2 of 5** | Other people's data (BOLA), SQL injection in an API parameter, weak tokens |
+| `vampi` | **3 of 5** | Other people's data (BOLA), weak tokens |
 | `clean_spa` (nothing wrong with it) | **0 false alarms** | |
 
 That's the point of a benchmark: it tells you what's actually true, not what
