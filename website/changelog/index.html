@@ -57,6 +57,29 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.9.0">
+  <h2>1.9.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus reads for more kinds of holes, cries wolf less, and its benchmark asks fairer questions, including on an app it was never tuned for.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>More holes found by reading</b>: SQL joined with <code>+</code>, NoSQL injection through <code>$where</code>, a server that requests an address the visitor picks (SSRF), XML files that can read your server's files (XXE), uploads unpacked as objects (<code>node-serialize</code>), pages and templates that don't escape what they show, a session or signing secret written in the code, and regular expressions one long input can freeze.</li>
+      <li><b>Benchmark cases that only read code</b>: NodeGoat, DVNA, VAmPI and DVWS-Node, each fixed to one commit and scored against every hole its own documentation lists. A clean project counts false alarms. Nothing is attacked or run.</li>
+      <li>The benchmark report lists <b>which finding earned each point</b>.</li>
+    </ul>
+    <h3>Changed</h3>
+    <ul>
+      <li><b>Fairer benchmark questions.</b> Juice Shop was asked about GraphQL, which it doesn't have. DVWA's command injection point could be earned by a second SQL finding, its CSRF point by a clickjacking one, and its missing headers by any setup problem. VAmPI's SQL injection point could go to a finding on the wrong address, it had a question about numeric ids it doesn't use, and none about rate limiting. Most of these flattered Argus, so DVWA and VAmPI now score lower. Scores from before 1.9.0 can't be compared with later ones.</li>
+      <li>The new checks were written after reading NodeGoat, DVNA and VAmPI, so their scores flatter Argus too. DVWS-Node was never used for that: 5 of 55.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li><b>Far fewer false secret alarms.</b> Made-up passwords in tests, <code>${VARIABLE}</code> placeholders, default database logins on your own computer, expired tokens, checksums, links and plain names are left alone. Real key formats are still reported everywhere. Odd-looking strings are now one entry per file that lists the other lines.</li>
+      <li>One hole seen by two rules is reported once. A function of your own named <code>exec</code> is no longer taken for a shell, and <code>jwt.decode(verify=False)</code> is no longer called a certificate problem.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.8.0">
   <h2>1.8.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -352,17 +375,6 @@
     <h3>Changed</h3>
     <ul>
       <li><b>Smoother, crisper desktop UI.</b> Every interactive element now eases its hover/active state over a uniform 140ms instead of snapping, action buttons give a subtle press-down on click, and navigating between screens glides with a quick fade-and-rise instead of a hard cut. Purely interaction polish — the theme is unchanged, and reduced-motion is respected.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.23">
-  <h2>1.2.23<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Added</h3>
-    <ul>
-      <li><b>Argus now clearly reports when a scan is blocked by bot protection.</b> Scanning a Vercel/Cloudflare/WAF-protected site used to produce a thin, low-risk result that looked like a clean bill of health when really the scan never got past the challenge page. ReconBot now detects the common anti-automation providers (Vercel, Cloudflare, Imperva, Sucuri, AWS WAF, generic CAPTCHA walls) and reports a plain-language notice that the real app wasn't reached and the results don't reflect its actual security.</li>
-      <li><b>Two clear scan modes in the desktop app: Code vs Website.</b> New Scan now starts with a single choice — scan a repo/local folder (reads the source, with an optional Docker-sandboxed attack), or scan a live website URL (attacks it directly) — instead of two overlapping fields and toggles. The Dashboard gains matching "Scan code" / "Scan a website" quick-start buttons.</li>
     </ul>
   </div>
 </article>
