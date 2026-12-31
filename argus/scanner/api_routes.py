@@ -29,10 +29,10 @@ from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS
 from argus.models import Finding, Severity
+from argus.scanner.js_source import JS_EXT, Project, arguments, balanced, function, strip_comments
 from argus.scanner.route_readers import laravel, rails, spring
 
 MAX_FILE_BYTES = 1_000_000
-_JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 _SKIP_DIRS = {"test", "tests", "__tests__", "__mocks__", "e2e", "cypress", "spec", "fixtures", "examples", "example",
               "stories"}
 
@@ -109,131 +109,8 @@ class _Route:
 
 
 # --------------------------------------------------------------------------- #
-# JavaScript / TypeScript, without a parser
+# Express and Next.js
 # --------------------------------------------------------------------------- #
-_JS_TOKEN = re.compile(
-    r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`", re.S)
-
-
-def _strip_js_comments(text: str) -> str:
-    return _JS_TOKEN.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group()) if m.group().startswith(("//", "/*")) else m.group(), text)
-
-
-def _balanced(text: str, start: int) -> int:
-    """Index just past the bracket that closes the one at ``start``."""
-    depth, i = 0, start
-    while i < len(text):
-        c = text[i]
-        if c in "'\"`/":
-            m = _JS_TOKEN.match(text, i)
-            if m:
-                i = m.end()
-                continue
-        elif c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-            if depth <= 0:
-                return i + 1
-        i += 1
-    return len(text)
-
-
-def _arguments(text: str, start: int) -> list[str]:
-    """The arguments of the call whose bracket opens at ``start``."""
-    end, i, last, args = _balanced(text, start) - 1, start + 1, start + 1, []
-    while i < end:
-        c = text[i]
-        if c in "'\"`/" and (m := _JS_TOKEN.match(text, i)):
-            i = m.end()
-        elif c in "([{":
-            i = _balanced(text, i)
-        else:
-            if c == ",":
-                args.append(text[last:i].strip())
-                last = i + 1
-            i += 1
-    return [a for a in [*args, text[last:end].strip()] if a]
-
-
-def _function(text: str, name: str) -> str | None:
-    """Source of a function called ``name`` in this file: declaration, arrow, export or method."""
-    n = re.escape(name)
-    for pattern in (rf"\bfunction\s*\*?\s*{n}\s*(?:<[^>(]*>)?\s*(\()",
-                    rf"\b(?:const|let|var)\s+{n}\s*(?::[^=\n]+)?=\s*()",
-                    rf"\b(?:exports|this|\w+\.prototype)\.{n}\s*=\s*()",
-                    rf"(?m)^\s*(?:static\s+|public\s+|async\s+)*{n}\s*(?:=\s*(?:async\s*)?)?(\()[^\n]*(?:\{{|=>)"):
-        if m := re.search(pattern, text):
-            if m.group(1):  # parameters, then the body
-                after = _balanced(text, m.start(1))
-                brace = text.find("{", after)
-                return text[m.start():_balanced(text, brace)] if brace >= 0 else None
-            end = m.end()
-            while end < len(text) and text[end] not in ";":
-                if text[end] in "([{":
-                    end = _balanced(text, end)
-                    # A statement without a semicolon ends where its last bracket does.
-                    if re.match(r"\s*\n\s*(?:\n|const|let|var|export|module|function|exports|router|app|//|$)", text[end:]):
-                        break
-                else:
-                    end += 1
-            return text[m.start():end]
-    return None
-
-
-class _Project:
-    """The JS files of one scan, and how they import each other."""
-
-    def __init__(self, root: Path, files: dict[str, str]):
-        self.root, self.files = root, files
-
-    def imports(self, rel: str) -> dict[str, str]:
-        """Local name -> project file, for relative and @/ or ~/ imports."""
-        out: dict[str, str] = {}
-        for m in re.finditer(
-                r"(?:import\s+([^'\";]+?)\s+from\s+|(?:const|let|var)\s+([^=;]+?)\s*=\s*(?:await\s+import|require)\(\s*)"
-                r"['\"]((?:\.{1,2}|@|~)/[^'\"]*|\.{1,2})['\"]", self.files[rel]):
-            if target := self.resolve(rel, m.group(3)):
-                for name in re.findall(r"[A-Za-z_$][\w$]*", re.sub(r"\b\w+\s+as\s+|\b\w+\s*:\s*|\*", " ",
-                                                                  m.group(1) or m.group(2))):
-                    out[name] = target
-        return out
-
-    def resolve(self, rel: str, spec: str) -> str | None:
-        if spec.startswith(("@/", "~/")):
-            # The usual aliases: the nearest folder that has this path, or its src/.
-            parents = [str(p).replace("\\", "/") for p in Path(rel).parents]
-            bases = [f"{'' if p == '.' else p + '/'}{sub}{spec[2:]}" for p in parents for sub in ("", "src/")]
-        else:
-            bases = [os.path.normpath(os.path.join(os.path.dirname(rel), spec)).replace("\\", "/")]
-        for base in bases:
-            stem = re.sub(r"\.(?:js|mjs|cjs|jsx)$", "", base)
-            for candidate in (base, *(stem + e for e in _JS_EXT), *(f"{base}/index{e}" for e in _JS_EXT)):
-                if candidate in self.files:
-                    return candidate
-        return None
-
-    def handler(self, rel: str, expr: str, imports: dict[str, str]) -> str | None:
-        """The code an Express handler argument runs, or None when it can't be found."""
-        if re.search(r"=>|\bfunction\b", expr):
-            return expr
-        # asyncHandler(controller.remove), controller.remove.bind(controller)
-        expr = re.sub(r"\.bind\([^)]*\)$", "", expr)
-        while m := re.fullmatch(r"[\w$.]+\(\s*([\w$.]+(?:\([^()]*\))?)\s*\)", expr):
-            expr = m.group(1)
-        expr = re.sub(r"^([\w$.]+)\([^()]*\)$", r"\1", expr)  # a function that returns the handler
-        parts = expr.split(".")
-        if not all(re.fullmatch(r"[\w$]+", p) for p in parts) or len(parts) > 2:
-            return None
-        where = imports.get(parts[0])
-        # const orders = new OrderHandler(db)
-        if not where and len(parts) == 2 and (m := re.search(
-                rf"\b{re.escape(parts[0])}\s*=\s*new\s+(\w+)", self.files[rel])):
-            where = imports.get(m.group(1))
-        return _function(self.files[where or rel], parts[-1])
-
-
 _EXPRESS = re.compile(r"\b(\w*(?:app|router|routes?|server|api))\s*\.\s*(get|post|put|patch|delete|use)\s*(\()", re.I)
 # Has addresses of its own, unlike a middleware file that happens to use a router.
 _ROUTER_FILE = re.compile(r"(?i)\b\w*(?:app|rout\w*|server|api)\s*\.\s*(?:get|post|put|patch|delete|use|route)\s*\(\s*['\"`]")
@@ -248,7 +125,7 @@ def _signs(text: str) -> bool:
     return bool(_CHECKS_LOGIN.search(_NOT_A_GUARD.sub(" ", text)))
 
 
-def _express(project: _Project, rel: str) -> tuple[list[_Route], dict[str, str], list[str]]:
+def _express(project: Project, rel: str) -> tuple[list[_Route], dict[str, str], list[str]]:
     """Routes in one file, the files it mounts with the guards in front of them, and the
     paths it guards for the whole app ("" for every path)."""
     text = project.files[rel]
@@ -263,7 +140,7 @@ def _express(project: _Project, rel: str) -> tuple[list[_Route], dict[str, str],
     def before(owner: str, pos: int) -> str:
         return " ".join(code for at, code in in_front.get(owner, []) if at < pos)
     for m in _EXPRESS.finditer(text):
-        owner, method, args = m.group(1), m.group(2).lower(), _arguments(text, m.start(3))
+        owner, method, args = m.group(1), m.group(2).lower(), arguments(text, m.start(3))
         if method == "use":
             targets, rest = set(), []
             for arg in args:
@@ -298,12 +175,12 @@ def _express(project: _Project, rel: str) -> tuple[list[_Route], dict[str, str],
             routes.append(_Route(method.upper(), path.group(1), rel, _line(text, m.start()), 
                                  f"{before(owner, m.start())} {' '.join(args[1:-1])}", body))
     for m in _EXPRESS_CHAIN.finditer(text):  # router.route("/x/:id").get(a).delete(auth, b)
-        args = _arguments(text, m.start(2))
+        args = arguments(text, m.start(2))
         path = re.match(r"['\"`]([^'\"`]*)", args[0]) if args else None
-        pos, shared = _balanced(text, m.start(2)), ""
+        pos, shared = balanced(text, m.start(2)), ""
         while path and (call := re.compile(r"\s*\.\s*(\w+)\s*(\()").match(text, pos)):
-            chain = _arguments(text, call.start(2))
-            pos = _balanced(text, call.start(2))
+            chain = arguments(text, call.start(2))
+            pos = balanced(text, call.start(2))
             if call.group(1) == "all":
                 shared += " ".join(chain)
             elif call.group(1) in ("get", "post", "put", "patch", "delete") and chain:
@@ -321,7 +198,7 @@ def _next(rel: str, text: str) -> list[_Route]:
         path = "/" + "/".join(p for p in m.group(1).split("/") if p and not re.match(r"\(.*\)$", p))
         for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
             if e := re.search(rf"\bexport\s+(?:async\s+)?(?:function\s+|const\s+){method}\b", text):
-                if body := _function(text, method):
+                if body := function(text, method):
                     routes.append(_Route(method, path, rel, _line(text, e.start()), "", body))
     elif m := re.search(r"(?:^|/)pages/(api/.*?)(?:/index)?\.[jt]sx?$", rel):
         if "export default" in text or "module.exports" in text:
@@ -331,7 +208,7 @@ def _next(rel: str, text: str) -> list[_Route]:
             routes.append(_Route(method, "/" + m.group(1), rel, _line(text, max(at, 0)), "", text))
     elif re.match(r"\s*['\"]use server['\"]", text):
         for m in re.finditer(r"\bexport\s+(?:async\s+function|const)\s+(\w+)", text):
-            if body := _function(text, m.group(1)):
+            if body := function(text, m.group(1)):
                 routes.append(_Route("ACTION", m.group(1), rel, _line(text, m.start()), "", body))
     return routes
 
@@ -537,7 +414,7 @@ def scan_api_routes(root: Path) -> list[Finding]:
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_DIRS and d.lower() not in _SKIP_DIRS)
         for fn in sorted(filenames):
             low = fn.lower()
-            if not low.endswith((*_JS_EXT, ".py", *_SERVER_FILE)) or re.search(r"\.(?:test|spec|min|d)\.\w+$|^test_|_test\.py$", low):
+            if not low.endswith((*JS_EXT, ".py", *_SERVER_FILE)) or re.search(r"\.(?:test|spec|min|d)\.\w+$|^test_|_test\.py$", low):
                 continue
             path = Path(dirpath) / fn
             try:
@@ -554,8 +431,8 @@ def scan_api_routes(root: Path) -> list[Finding]:
                 routes["py"] += got
                 whole["py"] |= guards
             else:
-                js[rel] = _strip_js_comments(text)
-    project, prefixes = _Project(root, js), []
+                js[rel] = strip_comments(text)
+    project, prefixes = Project(root, js), []
     mounts: dict[str, dict[str, str]] = {}
     for rel, text in js.items():
         if re.search(r"(?:^|/)(?:middleware|proxy)\.[jt]s$", rel) and "next" in text and _signs(text):
