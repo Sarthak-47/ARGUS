@@ -5,6 +5,39 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus now reads PHP, Java and Ruby properly, including Laravel, Spring and
+Rails.
+
+### Added
+- **What a visitor sends is followed through PHP, Java and Ruby code** to the
+  place it does harm: database queries, commands, file names, included files,
+  pages, redirects, addresses the server opens, saved objects, XML, XPath,
+  LDAP, templates and uploads. Values that were checked, escaped or turned
+  into a number are left alone, and escaping that doesn't help is noticed. It
+  works inside one file, helper functions included.
+- **Logins and ownership in Laravel, Spring and Rails.** Argus finds addresses
+  that change data with no login, and ones that open a record without asking
+  whose it is. It understands `auth` middleware, policies, Spring Security and
+  `before_action`.
+- **Known holes in Composer, Bundler, Maven and Gradle packages**, looked up on
+  OSV.dev, with the version to move to. Only package names and versions are
+  sent, and `ARGUS_OFFLINE=1` turns it off.
+- Rules for PHP, Java and Ruby: MD5 passwords, certificate checks turned off,
+  weak encryption, guessable tokens, open Spring management pages, MyBatis
+  `${}` queries, Rails secrets in the code, and mass assignment with `permit!`.
+- `.erb`, `.jsp` and `.phtml` pages are read.
+- **Five more benchmark projects.** XVWA (PHP) scored 12 of 19, VeraDemo (Java)
+  7 of 14 and RailsGoat (Ruby) 7 of 13, from reading the code only. Argus was
+  never tuned on them: their lists of holes were written down before the first
+  scan. Two well-kept Java and Ruby projects check for false alarms, and none
+  came up.
+
+### Changed
+- The older Laravel and ActiveRecord raw-query rules now put what they find
+  under "Worth checking", because most of it was harmless in well-kept
+  projects. When the value clearly comes from a visitor, it's still reported
+  as a problem.
+
 ## [1.10.0] — 2026-12-31
 
 Paid AI models have a spending limit, and Argus says what it is before it

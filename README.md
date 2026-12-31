@@ -420,7 +420,9 @@ machine through Ollama.
   advisories, transitive packages included) and dependency-confusion / made-up names, GitHub
   Actions analysis (template injection, `pull_request_target` + PR checkout, `toJSON(secrets)`,
   unpinned actions), Supabase and Firebase access rules (row security, open policies, exposed
-  service key; read from files, never from your database), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
+  service key; read from files, never from your database), PHP, Java and Ruby (visitor input followed
+  to queries, commands, files and pages; logins and ownership in Laravel, Spring and Rails; known
+  holes in Composer, Bundler, Maven and Gradle packages), editor and AI-assistant config (folder-open tasks, MCP servers, Claude Code
   hooks and permissions, dev containers), pickled model files scanned without unpickling,
   license allow/deny policy, secret detection, LLM reasoning
   (`--deep` free-form review, `--taint` source-to-sink taint tracing), reports (HTML/JSON/
@@ -480,7 +482,7 @@ real bugs: `argus demo`'s advertised `INJECTOR:SQLI-ERROR` output wasn't
 actually firing until the ground truth exposed it, and a category mismatch was
 silently hiding a real detection.
 
-The latest run (v1.9.0, on GitHub's own runners). **Attacked while running:**
+The attack scores are from v1.9.0, on GitHub's own runners. **Attacked while running:**
 
 | App | Found | Missed |
 |---|---|---|
@@ -494,13 +496,18 @@ The latest run (v1.9.0, on GitHub's own runners). **Attacked while running:**
 
 | Project | Found | |
 |---|---|---|
-| `dvws_code` (DVWS-Node) | **5 of 55** | Argus was never tuned on this one, so it's the fairest number here |
+| `dvws_code` (DVWS-Node) | **5 of 55** | Argus was never tuned on this one |
+| `xvwa_code` (XVWA, PHP) | **12 of 19** | Never tuned on: first scanned after the checks were finished |
+| `verademo_code` (VeraDemo, Java) | **7 of 14** | The same |
+| `railsgoat_code` (RailsGoat, Ruby) | **7 of 13** | The same |
 | `nodegoat_code` | **7 of 12** | New checks were written after reading this project |
-| `dvna_code` | **8 of 15** | The same |
-| `vampi_code` | **2 of 9** | The same |
+| `dvna_code` | **8 of 15** | New checks were written after reading this project |
+| `vampi_code` | **2 of 9** | New checks were written after reading this project |
 | `clean_express_code` (nothing wrong with it) | **0 false alarms** | 1 thing marked "worth checking" |
+| `clean_spring_code` (nothing wrong with it) | **0 false alarms** | 1 thing marked "worth checking" |
+| `clean_rails_code` (nothing wrong with it) | **0 false alarms** | |
 
-These scores are lower than the ones published before v1.9.0 because **some of our questions were wrong**, and
+The attack scores are lower than the ones published before v1.9.0 because **some of our questions were wrong**, and
 most of the mistakes flattered Argus. DVWA's CSRF point went to a clickjacking finding, its command injection
 point to a second SQL finding, and one of VAmPI's to a finding on the wrong address. Juice Shop was asked about
 GraphQL, which it doesn't have. Every point now needs the right kind of hole in the right place, and the report
