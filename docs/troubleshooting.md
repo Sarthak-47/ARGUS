@@ -54,6 +54,17 @@ changed, or the LLM's diff was imprecise about context). Argus never guesses a
 patch location — a hunk must match exactly once or it's rejected rather than
 mis-applied. Re-run `argus fix` to regenerate against the current file state.
 
+**No test is offered after a fix**
+A test from `argus fix --finding <id> --test` repeats a check that reads the code.
+Argus offers one only if that check saw the hole before and doesn't now. A hole
+that only an attack or an AI review could see gets no test, and neither does a
+project with no test setup Argus knows.
+
+**A saved test fails with "isn't there, so this hole can't be watched"**
+The file moved or was deleted. Change the path in the test, or delete the test if
+the code is gone for good. If it's skipped instead, Argus isn't installed where
+the tests run: `pip install argus-panoptes`.
+
 ## `argus fix --apply --pr`
 
 **"--pr requires --apply"** — a pull request needs the fixes actually written

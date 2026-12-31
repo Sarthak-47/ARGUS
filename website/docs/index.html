@@ -95,6 +95,11 @@ argus audit &lt;repo-url&gt;                        <i># starts the app in Docke
 argus fix --finding &lt;id&gt; --apply    <i># save exactly the change you were shown</i>
 argus fix --undo                    <i># put the file back</i></code></pre>
 <p>Ids are in the JSON report (<code>argus report --format json</code>). The desktop app does the same from its Code screen.</p>
+<h3 id="keep-closed">Keep it closed</h3>
+<p>Once a hole is closed, Argus can write a test for your project that fails if it comes back. You see it first, and it’s written for the tests you already have: pytest, unittest, Vitest, Jest, Mocha, Node, PHPUnit, JUnit, RSpec or Minitest.</p>
+<pre><code>argus fix --finding &lt;id&gt; --test            <i># show the test</i>
+argus fix --finding &lt;id&gt; --test --apply    <i># save exactly that test</i></code></pre>
+<p>The test repeats the check that found the hole. It reads the code, attacks nothing and needs no model. It does need Argus where your tests run (<code>pip install argus-panoptes</code>), and is skipped without it.</p>
 <h3>A whole folder at once</h3>
 <pre><code>argus fix .                 <i># show a patch for everything fixable</i>
 argus fix . --apply         <i># save them, then scan again to confirm</i>

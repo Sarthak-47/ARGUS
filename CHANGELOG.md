@@ -5,6 +5,30 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Once a hole is closed, Argus can write a test for your project that fails if it
+ever comes back.
+
+### Added
+- **A test that keeps a hole closed.** After a fix, choose **Add a test** in the
+  app, or run `argus fix --finding <id> --test`. You see the whole test first,
+  and it is saved only when you say so. It never replaces a file that is
+  already there, and undoing the fix takes the test away again.
+- It is written for the tests your project already has: pytest, unittest,
+  Vitest, Jest, Mocha, Node, PHPUnit, JUnit 4 and 5, RSpec or Minitest.
+- Before offering it, Argus checks that it would have failed on the old code
+  and passes on the new. If reading the code can't show the hole, it says so
+  and offers no test.
+- The test repeats the check that found the hole on that one file. It reads the
+  code, attacks nothing and needs no AI. It does need Argus 1.12 or later where
+  your tests run, and is skipped without it.
+- **`argus recheck`** is the command those tests use: 0 if the hole is still
+  closed, 1 if it's back, 2 if it couldn't be checked.
+
+### Fixed
+- Fixes for problems found by following a visitor's input through PHP, Java and
+  Ruby always came back as **Not proven**. They are now tried on a private copy
+  like the rest.
+
 ## [1.11.0] — 2026-12-31
 
 Argus now reads PHP, Java and Ruby properly, including Laravel, Spring and
