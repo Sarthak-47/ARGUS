@@ -154,9 +154,11 @@ def build_server():
         from argus.fix import apply_fixes
         from argus.llm.provider import get_provider
         from argus.llm.reasoning import generate_fixes
+        from argus.llm.spend import new_run
         from argus.pipeline import _do_scan
         from argus.scanner import ingestion
 
+        new_run()  # this server outlives a single run, and the spending limit is per run
         settings = load_settings()
         provider = get_provider(settings)
         if provider is None:

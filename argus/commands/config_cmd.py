@@ -13,11 +13,12 @@ from argus.config.defaults import ALL_PROVIDERS, CLOUD_PROVIDERS
 
 def run_config(
     provider: str | None, key: str | None, model: str | None, show: bool,
-    notify_webhook: str | None = None,
+    notify_webhook: str | None = None, ai_limit: str | None = None,
 ) -> None:
     settings = load_settings()
 
-    if show or (provider is None and key is None and model is None and notify_webhook is None):
+    if show or (provider is None and key is None and model is None and notify_webhook is None
+                and ai_limit is None):
         out.banner()
         out.rule("CONFIGURATION")
         out.info(f"Config file: [bold]{config_path()}[/]")
@@ -51,6 +52,20 @@ def run_config(
             raise typer.Exit(code=1)
         settings.set("cloud", f"{target}_key", key)
         out.success(f"API key stored for [bold]{target}[/]")
+        changed = True
+
+    if ai_limit is not None:
+        said = ai_limit.strip().lstrip("$").lower()
+        try:
+            amount = "none" if said == "none" else float(said)
+        except ValueError:
+            amount = -1.0
+        if amount != "none" and not 0 <= amount < float("inf"):
+            out.error("--ai-limit takes an amount in dollars, like 2 or 0.50, or none for no limit.")
+            raise typer.Exit(code=1)
+        settings.set("ai", "limit_usd", amount)
+        out.success("Paid AI models have no spending limit now." if amount == "none"
+                    else f"Paid AI models may cost up to [bold]${amount:.2f}[/] per run.")
         changed = True
 
     if notify_webhook is not None:

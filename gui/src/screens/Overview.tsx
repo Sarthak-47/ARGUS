@@ -6,7 +6,7 @@ import { coreModel, Glyph, plural, useWidth, when, word } from "../parts";
 import { currentFinding, useStore } from "../store";
 import { shortAgent } from "../data";
 import { getStage } from "../scene/stage";
-import type { Comparison, Finding, Report } from "../adapter";
+import { dollars, type Comparison, type Finding, type Report } from "../adapter";
 
 /** Heights of the four bands the number is cut into. They match a four-layer core. */
 const BANDS = [204, 379, 539, 697], BAND = 110;
@@ -133,7 +133,7 @@ function Scanned({ r }: { r: Report }) {
       {h.lines.map((t, i) => <p key={i} className="say" aria-hidden="true" style={{ top: (BANDS[i] + BANDS[i + 1]) / 2 - 22 }}>{t}</p>)}
       <div className="foot">
         {r.errors.length > 0 && <p className="warn" title={r.errors.join("\n")}>Not everything ran. {r.errors[0]}</p>}
-        <p>{[h.rest, `${r.name}, scanned ${when(r.finishedAt)}.`, `Risk ${r.risk} of 100.`, change(comparison, r)].filter(Boolean).join(" ")}</p>
+        <p>{[h.rest, `${r.name}, scanned ${when(r.finishedAt)}.`, `Risk ${r.risk} of 100.`, change(comparison, r), /* the notice above already names the limit */ !r.errors.length && r.aiCost !== null && `The model cost about ${dollars(r.aiCost)}.`].filter(Boolean).join(" ")}</p>
       </div>
       <svg className="leads" aria-hidden="true">{lead.map((d, k) => <path key={k} d={d} />)}</svg>
       {r.layers.map((l, k) => {

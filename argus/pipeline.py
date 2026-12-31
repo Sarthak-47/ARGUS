@@ -236,6 +236,7 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
                 "ok", kind="stage", layer="ai",
             )
             _run_llm(settings, root, result, deep, taint)
+            _note_ai_cost(result)
         else:
             out.info("LLM layer skipped (quick depth)." if (depth or "").strip().lower() == "quick"
                      else "LLM layer skipped (--no-llm).")
@@ -248,6 +249,31 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
 
     result.finished_at = time.time()
     return result
+
+
+def _limit_note(provider) -> str:
+    """What a paid model may cost, said before it is asked anything."""
+    from argus.llm.spend import current, plain_limit
+
+    run = current()
+    return "" if provider.name == "local" or run is None else f", {plain_limit(run.limit)}"
+
+
+def _note_ai_cost(result: ScanResult) -> None:
+    """Put what the paid model cost in the result, and say so."""
+    from argus.llm import spend
+
+    run = spend.current()
+    if run is None or not (run.calls or run.stopped) or result.ai_cost == run.to_dict():
+        return
+    result.ai_cost = run.to_dict()
+    of = "" if run.limit is None else f" of your ${run.limit:.2f} limit"
+    out.info(f"The AI model cost about ${run.spent:.2f}{of}.")
+    msg = f"The AI stopped early: one more answer could have passed your ${run.limit or 0:.2f} limit."
+    if run.stopped and msg not in result.errors:
+        out.warn(f"{msg} To raise it: argus config --ai-limit 5")
+        _stream_event("system", msg, "high")
+        result.errors.append(msg)
 
 
 def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool = False) -> None:
@@ -265,7 +291,7 @@ def _run_llm(settings, root: Path, result: ScanResult, deep: bool, taint: bool =
         out.warn("No LLM provider available — keeping raw deterministic findings.")
         return
     result.llm_provider = f"{provider.name}:{provider.model}"
-    out.step(f"LLM reasoning via [bold]{provider.name}[/] ({provider.model})…")
+    out.step(f"LLM reasoning via [bold]{provider.name}[/] ({provider.model}){_limit_note(provider)}…")
 
     if result.findings:
         with out.progress() as prog:
@@ -850,7 +876,7 @@ def run_attack(
         # raw HTTP agents ignore it entirely.
         provider = _ensure_provider()
         if provider is not None:
-            out.info(f"LLM provider available: [bold]{provider.name}[/] ({provider.model}) — "
+            out.info(f"LLM provider available: [bold]{provider.name}[/] ({provider.model}){_limit_note(provider)} — "
                      "business-logic reasoning enabled.")
 
         out.step(f"Target: [bold]{base_url}[/]")
@@ -973,6 +999,7 @@ def run_attack(
         _attack_summary(reports)
         out.risk_panel(result)
         out.findings_table(result)
+        _note_ai_cost(result)
         save_result(result, supersede=scan is not None)
         _maybe_notify(result)
         return result
@@ -989,6 +1016,7 @@ def _merge_scan(result: ScanResult, scan: ScanResult) -> None:
     result.started_at = scan.started_at
     result.codebase_map = scan.codebase_map
     result.llm_provider = scan.llm_provider
+    result.ai_cost = result.ai_cost or scan.ai_cost  # the later one counts the whole run
     result.errors = scan.errors + result.errors
     result.sbom_components = scan.sbom_components
     result.extend(scan.findings)
@@ -1130,7 +1158,7 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
             )
             raise typer.Exit(code=1)
 
-        out.step(f"Generating fixes via [bold]{provider.name}[/] ({provider.model})…")
+        out.step(f"Generating fixes via [bold]{provider.name}[/] ({provider.model}){_limit_note(provider)}…")
         with out.progress() as prog:
             task = prog.add_task("generating fixes", total=len(fixable[:20]) or 1)
 
@@ -1138,6 +1166,7 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
                 prog.update(task, completed=done, total=total)
 
             fixes = generate_fixes(provider, ingested.root, fixable, on_progress=cb)
+        _note_ai_cost(result)
 
         if not fixes:
             out.warn("No safe, minimal patch could be produced for any finding.")

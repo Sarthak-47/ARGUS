@@ -56,6 +56,7 @@ def _status_payload() -> dict:
         "preferred_provider": settings.preferred_provider,
         "model": model,
         "available": available,
+        "ai_limit": settings.ai_limit,
         "gpu": {
             "vendor": gpu.vendor, "name": gpu.name,
             "vram_gb": gpu.vram_gb, "detected": gpu.detected,
@@ -89,6 +90,10 @@ def run_status(fmt: str) -> None:
         reach = "reachable" if payload["available"] else "configured but unreachable"
         out.success(f"Provider: [bold]{payload['resolved_provider']}[/] "
                      f"({payload['model']}) — {reach}")
+        if payload["resolved_provider"] != "local":
+            from argus.llm.spend import plain_limit
+
+            out.info(f"Paid model, used {plain_limit(payload['ai_limit'])}.")
     else:
         out.warn("No LLM provider configured — Argus runs in raw-scan-only mode.")
 

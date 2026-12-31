@@ -5,6 +5,23 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Paid AI models have a spending limit, and Argus says what it is before it
+starts.
+
+### Added
+- **A limit on what a paid AI model may cost per run**, $2 unless you change
+  it. Set it in the app under Settings, below the key, or with
+  `argus config --ai-limit 5` (`none` for no limit). It's shown before a scan,
+  and what the model cost is shown after. Argus only sends a request if the
+  most it could cost still fits. When it doesn't, the scan carries on without
+  the AI and the findings stay. Local models are free and have no limit.
+- Costs are estimates from list prices. A model Argus has no price for counts
+  as an expensive one, so the limit stops too early and never too late.
+
+### Changed
+- Answers from Gemini and OpenRouter models are capped at 16,000 tokens, as
+  Claude's already were.
+
 ## [1.9.0] — 2026-12-31
 
 Argus reads for more kinds of holes, cries wolf less, and its benchmark asks

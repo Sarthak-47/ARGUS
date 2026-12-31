@@ -332,6 +332,9 @@ p.ln.y span { font-family: var(--text); font-size: 16px; font-weight: 500; max-w
 .models button { padding: 7px 14px; font-size: 15px; }
 .keyrow { display: flex; align-items: flex-end; gap: 16px; }
 .keyrow .alt { padding: 10px 20px; }
+.st2 .keyrow + p { margin-top: 8px; }
+.cap { display: flex; align-items: center; gap: 16px; margin-top: 10px; font-size: 15.5px; }
+.cap .op button { padding: 6px 13px; font-size: 15px; }
 .kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 16px; }
 .kv b { font-weight: 600; }
 .kv code { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

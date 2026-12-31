@@ -6,6 +6,16 @@ import { useStore } from "../store";
 import { AGENTS, DEPTHS, PROVIDERS } from "../data";
 import { getStage } from "../scene/stage";
 import { tintCss } from "../scene/gl";
+import { dollars } from "../adapter";
+
+/** What a paid model may cost per run. null is no limit. */
+const LIMITS = [0.5, 2, 5, 20, null];
+/** An amount set on the command line takes the place of the nearest one, so the row stays one line. */
+function limitsWith(now: number | null): (number | null)[] {
+  if (LIMITS.includes(now) || now === null) return LIMITS;
+  const far = LIMITS.map((n) => (n === null ? Infinity : Math.abs(n - now))), near = far.indexOf(Math.min(...far));
+  return LIMITS.map((n, i) => (i === near ? now : n));
+}
 
 export function Settings() {
   const s = useStore(), w = useWidth(), ex = w - 1440, st = s.status;
@@ -48,6 +58,12 @@ export function Settings() {
           <form onSubmit={(e) => { e.preventDefault(); void s.saveKey(p.id, key).then((ok) => { if (ok) { setKey(""); setSaved(true); } }); }}>
             <div className="keyrow"><input className="inp" type="password" autoComplete="off" aria-label={`${p.name} key`} value={key} placeholder={active ? "Saved. Type a new one to replace it" : "Paste it here"} disabled={!s.desktop} onChange={(e) => { setKey(e.target.value); setSaved(false); }} /><button className="alt" disabled={off || !key.trim()}>Save</button></div>
             <p>{saved ? "Saved. " : ""}It stays in a file on this computer and is only sent to {p.name}.</p>
+            {st?.ai_limit !== undefined && (
+              <div className="cap">
+                <span id="cap">Spend per run, at most</span>
+                <div className="op" role="group" aria-labelledby="cap">{limitsWith(st.ai_limit).map((n) => <button key={String(n)} type="button" aria-pressed={n === st.ai_limit} disabled={off} onClick={() => void s.setAiLimit(n)}>{n === null ? "No limit" : dollars(n)}</button>)}</div>
+              </div>
+            )}
           </form>
         )}
       </section>

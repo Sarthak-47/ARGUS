@@ -132,6 +132,7 @@ def _deserialize(data: dict) -> ScanResult:
     result.started_at = data.get("started_at", result.started_at)
     result.finished_at = data.get("finished_at")
     result.llm_provider = data.get("llm_provider")
+    result.ai_cost = data.get("ai_cost")
     result.errors = data.get("errors", [])
     result.sbom_components = data.get("sbom_components", [])
     result.layers = data.get("layers", [])
