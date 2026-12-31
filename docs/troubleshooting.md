@@ -33,6 +33,14 @@ post-login step).
 
 ## LLM / `argus fix`
 
+**"The AI stopped at your spending limit"**
+A paid model may cost up to $2 per run unless you change it:
+`argus config --ai-limit 5`, or `none` for no limit. In the app it's under
+Settings, below the key. Argus only sends a request if the most it could cost
+still fits, so it can stop a little early. The findings it hadn't got to stay
+in the report, without the AI's review. The amounts are estimates from list
+prices, so your provider's bill is what counts. Local models have no limit.
+
 **"No LLM provider configured"**
 `argus fix` needs an LLM — there's no deterministic way to write a correct code
 patch. Run `argus setup` (detects your GPU, helps pick a local or hosted

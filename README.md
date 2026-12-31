@@ -139,6 +139,7 @@ argus suppress "<finding title>"          # mark a finding ignored — stops it 
 argus suppressions                        # list what's currently suppressed/under review
 argus surface                             # endpoints remembered across attack runs
 argus status                              # resolved LLM provider, detected GPU, configured defaults
+argus config --ai-limit 2                 # most a paid AI model may cost per run, in dollars (or none)
 argus config --show
 ```
 
