@@ -90,7 +90,7 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
              policy: str | None = None) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        agent_config, ai_directives, cicd, dependencies, iac, image_cve, ingestion, licenses, model_files, packages, rules_builtin,
+        agent_config, ai_directives, cicd, data_rules, dependencies, iac, image_cve, ingestion, licenses, model_files, packages, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -190,6 +190,10 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         # 4d1) GitHub Actions workflows ---------------------------------------
         stage("Checking CI workflows…", "pipeline")
         result.extend(cicd.scan_cicd(root))
+
+        # 4d1b) Supabase / Firebase access rules --------------------------------
+        stage("Checking who can reach your data (Supabase, Firebase)…", "source")
+        result.extend(data_rules.scan_data_rules(root))
 
         # 4d2) Committed model files that run code when loaded ----------------
         stage("Checking committed model files…", "models")
