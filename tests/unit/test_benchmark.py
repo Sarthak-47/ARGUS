@@ -361,3 +361,65 @@ def test_vampi_case_wires_jwt_login_and_second_identity(monkeypatch):
     assert auth.login_data["username"] == "name1"
     assert identity_b is not None
     assert identity_b.login_data["username"] == "name2"
+
+
+# ----- fairer questions, and the cases that only read code -----
+
+def test_matches_on_place_and_on_several_weaknesses():
+    e = GroundTruthEntry("x", cwe=("CWE-89", "CWE-943"), file="app/users.js")
+    assert e.matches(_f(cwe="CWE-943", file="src/app/users.js"))
+    assert not e.matches(_f(cwe="CWE-943", file="src/app/other.js"))
+    assert not e.matches(_f(cwe="CWE-79", file="src/app/users.js"))
+    book = GroundTruthEntry("x", detector_prefix=("authztester:bola", "idorhunter"), endpoint_contains="/books/")
+    assert book.matches(_f(detector="idorhunter", endpoint="GET http://t/books/v1/a"))
+    assert not book.matches(_f(detector="idorhunter", endpoint="GET http://t/users/1"))
+
+
+def test_a_second_sql_finding_does_not_earn_the_command_injection_point():
+    sql = _f(category="injection", cwe="CWE-89", detector="injector:sqli-error")
+    command = [e for e in CASES["dvwa"].ground_truth if "ommand" in e.description]
+    assert command and not any(e.matches(sql) for e in command)
+
+
+def test_report_says_what_earned_each_point():
+    earned: dict[str, str] = {}
+    score([_f(title="SQL injection", cwe="CWE-89", file="a.js", line=3)], [GroundTruthEntry("sqli", cwe="CWE-89")], earned)
+    assert earned == {"sqli": "SQL injection (a.js:3)"}
+
+
+def test_read_cases_are_pinned_to_one_commit():
+    read = [c for c in CASES.values() if c.kind == "read"]
+    assert len(read) >= 4
+    assert all(c.repo and c.commit and len(c.commit) == 40 and int(c.commit, 16) for c in read)
+
+
+def test_read_case_scores_what_the_code_shows(monkeypatch):
+    import argus.benchmark as bench
+
+    def fake_fetch(repo, commit, dest):
+        (dest / "config.py").write_text("app.config['SECRET_KEY'] = 'random'\n", encoding="utf-8")
+
+    monkeypatch.setattr(bench, "fetch_commit", fake_fetch)
+    result = run_case(CASES["vampi_code"])
+    assert result.error is None
+    assert result.detected == ["Token key is a short word in the code"]
+    assert result.stated >= 1
+
+
+def test_read_case_reports_a_failed_download_instead_of_a_score(monkeypatch):
+    import argus.benchmark as bench
+
+    def no_network(repo, commit, dest):
+        raise OSError("no network")
+
+    monkeypatch.setattr(bench, "fetch_commit", no_network)
+    assert run_case(CASES["vampi_code"]).error
+
+
+def test_clean_project_that_only_leaves_something_to_check_is_not_called_a_failure():
+    from argus.benchmark import BenchmarkResult
+
+    r = BenchmarkResult(case="clean_express_code", total_findings=1, ground_truth_count=0, stated=0)
+    assert "1 worth checking, 0 stated as problems ✓" in render_markdown([r])
+    r.stated = 1
+    assert "1 false positive(s), 1 stated as problems ✗" in render_markdown([r])

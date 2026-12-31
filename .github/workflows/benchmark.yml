@@ -42,10 +42,11 @@ jobs:
           # numbers against these real, hard targets have been well below 50%
           # (see CHANGELOG.md: juice_shop 14%, vampi 0%, dvwa 33% at last
           # publish). Don't raise this without checking documented history
-          # first. set +e so a gated failure still uploads results and shows
+          # first. It is 5% because dvws_code asks about all 55 holes its
+          # README lists, business logic included. set +e so a gated failure still uploads results and shows
           # them in the step summary instead of going dark.
           set +e
-          argus benchmark --format markdown --output benchmark-results.md --min-detection-rate 0.1
+          argus benchmark --format markdown --output benchmark-results.md --min-detection-rate 0.05
           echo "BENCHMARK_EXIT=$?" >> "$GITHUB_ENV"
           set -e
           cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"

@@ -15,7 +15,7 @@ Kinds of cases:
     `benchmark.yml` GitHub Actions workflow runs these on every release, since
     GitHub-hosted runners have Docker even when a local dev machine doesn't.
 
-  - **read** (NodeGoat, DVNA, VAmPI's source): fetches a public project at one
+  - **read** (NodeGoat, DVNA, DVWS-Node, VAmPI's source): fetches a public project at one
     fixed commit and runs only the checks that read code. Nothing is attacked
     and none of the project's code is run. Dependency look-ups stay out of it,
     because their answers change as new advisories come out.
@@ -398,6 +398,67 @@ DVNA_READ = [
     GroundTruthEntry("Open redirect", cwe="CWE-601", file="core/appHandler.js"),
 ]
 
+# The full list in DVWS-Node's README. Nobody tuned Argus on this one: the
+# checks were written after reading the other three, so this is the fairer
+# score. Keep it that way, and don't write a rule because it is missed here.
+DVWS_READ = [
+    GroundTruthEntry("SQL injection", cwe="CWE-89", file="controllers/passphrase.js"),
+    GroundTruthEntry("NoSQL injection", cwe="CWE-943", file="controllers/notes.js"),
+    GroundTruthEntry("OS command injection", cwe="CWE-78", file="controllers/notes.js"),
+    GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="utils/vulnerable-xml.js"),
+    GroundTruthEntry("XML bomb", cwe=("CWE-776", "CWE-400"), file="utils/vulnerable-xml.js"),
+    GroundTruthEntry("SSRF", cwe="CWE-918", file="xml-rpc/server.js"),
+    GroundTruthEntry("Insecure deserialisation", cwe="CWE-502", file="controllers/passphrase.js"),
+    GroundTruthEntry("XPath injection", cwe="CWE-643", file="controllers/notes.js"),
+    GroundTruthEntry("LDAP injection", cwe="CWE-90", file="account-directory.js"),
+    GroundTruthEntry("Path traversal", cwe="CWE-22"),
+    GroundTruthEntry("SOAP injection", cwe=("CWE-91", "CWE-74")),
+    GroundTruthEntry("XML injection in profile export", cwe="CWE-91", file="controllers/users.js"),
+    GroundTruthEntry("Mass assignment in profile import", cwe="CWE-915", file="controllers/users.js"),
+    GroundTruthEntry("Mass assignment at sign-up", cwe="CWE-915", file="controllers/users.js"),
+    GroundTruthEntry("IDOR", cwe="CWE-639"),
+    GroundTruthEntry("Tokens with no signature are accepted", cwe="CWE-347"),
+    GroundTruthEntry("Guessable token secret", cwe=("CWE-326", "CWE-521", "CWE-798", "CWE-1391"), file=".env"),
+    GroundTruthEntry("Token names its own key source (JKU)", cwe=("CWE-347", "CWE-918"), file="middleware/auth.js"),
+    GroundTruthEntry("Path traversal through the token's key id", cwe="CWE-22", file="middleware/auth.js"),
+    GroundTruthEntry("Token sent out through postMessage", cwe=("CWE-346", "CWE-200")),
+    GroundTruthEntry("Users can become admin", cwe=("CWE-269", "CWE-285", "CWE-862")),
+    GroundTruthEntry("Horizontal access control", cwe=("CWE-639", "CWE-285", "CWE-862")),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file="controllers/users.js"),
+    GroundTruthEntry("Cross-site scripting", cwe="CWE-79"),
+    GroundTruthEntry("CSRF", cwe="CWE-352"),
+    GroundTruthEntry("CORS trusts every site", cwe="CWE-942"),
+    GroundTruthEntry("Log injection", cwe=("CWE-93", "CWE-117")),
+    GroundTruthEntry("User enumeration", cwe=("CWE-203", "CWE-204")),
+    GroundTruthEntry("Information disclosure", cwe=("CWE-200", "CWE-209")),
+    GroundTruthEntry("Password hashes sent out", cwe=("CWE-200", "CWE-359", "CWE-522"), file="controllers/users.js"),
+    GroundTruthEntry("Prototype pollution", cwe="CWE-1321", file="controllers/files.js"),
+    GroundTruthEntry("No rate limiting", cwe=("CWE-307", "CWE-770", "CWE-799")),
+    GroundTruthEntry("State changes through GET", cwe="CWE-650"),
+    GroundTruthEntry("Content type confusion", cwe="CWE-436"),
+    GroundTruthEntry("Credentials in addresses", cwe="CWE-598"),
+    GroundTruthEntry("HTTP method override", cwe=("CWE-436", "CWE-650")),
+    GroundTruthEntry("Shared cache of private reports", cwe=("CWE-524", "CWE-525")),
+    GroundTruthEntry("Inconsistent request formats", cwe="CWE-436"),
+    GroundTruthEntry("Shop: get an item for free", cwe=("CWE-840", "CWE-841")),
+    GroundTruthEntry("Shop: raise your own balance", cwe=("CWE-840", "CWE-841")),
+    GroundTruthEntry("Rate limit bypass by header", cwe=("CWE-290", "CWE-348"), file="rate-limiter.js"),
+    GroundTruthEntry("Hidden API functions", cwe="CWE-912"),
+    GroundTruthEntry("GraphQL introspection", cwe="CWE-200", file="src/server.js"),
+    GroundTruthEntry("GraphQL access control", cwe=("CWE-285", "CWE-862"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL writes any file", cwe=("CWE-22", "CWE-73"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL batching", cwe=("CWE-307", "CWE-770", "CWE-799"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL shows sensitive data", cwe=("CWE-200", "CWE-359", "CWE-522"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL alias amplification", cwe=("CWE-770", "CWE-400"), file="graphql/schema.js"),
+    GroundTruthEntry("Missing security headers", cwe=("CWE-693", "CWE-16", "CWE-1021")),
+    GroundTruthEntry("Any file can be uploaded", cwe="CWE-434"),
+    GroundTruthEntry("Profile data by role", cwe=("CWE-200", "CWE-285")),
+    GroundTruthEntry("Account recovery chain", cwe="CWE-640"),
+    GroundTruthEntry("Sessions survive a password change", cwe="CWE-613"),
+    GroundTruthEntry("CSRF through the login cookie", cwe=("CWE-1275", "CWE-1004")),
+    GroundTruthEntry("JSONP profile sharing", cwe=("CWE-346", "CWE-942")),
+]
+
 # The full list in VAmPI's README.
 VAMPI_READ = [
     GroundTruthEntry("SQL injection in user lookup", cwe="CWE-89", file="models/user_model.py"),
@@ -476,6 +537,9 @@ CASES.update({c.name: c for c in (
     BenchmarkCase(
         name="vampi_code", description="VAmPI, code only (Flask)", kind="read",
         repo="erev0s/VAmPI", commit="9d79f9dc3cdab2ed27028d52586bf2368cff3aa6", ground_truth=VAMPI_READ),
+    BenchmarkCase(
+        name="dvws_code", description="DVWS-Node, code only (Express) — never used to tune Argus", kind="read",
+        repo="snoopysecurity/dvws-node", commit="4221c04f132960a0ccca4bf5aa5f3a9f53172778", ground_truth=DVWS_READ),
     # A well-kept starter project, read by hand: nothing Argus says about it is right.
     BenchmarkCase(
         name="clean_express_code", description="node-express-boilerplate, code only — counts false alarms",
@@ -672,7 +736,8 @@ def render_markdown(results: list[BenchmarkResult]) -> str:
             continue
         if r.is_clean_target:
             verdict = "0 false positives ✓" if r.total_findings == 0 else (
-                f"{r.total_findings} false positive(s), {r.stated} stated as problems ✗")
+                f"{r.total_findings} worth checking, 0 stated as problems ✓" if r.stated == 0
+                else f"{r.total_findings} false positive(s), {r.stated} stated as problems ✗")
             lines.append(f"| {r.case} | clean target | — | — | {r.total_findings} | {verdict} | {r.duration_s:.1f} |")
             continue
         lines.append(

@@ -365,7 +365,7 @@ def pr_comment() -> None:
 @app.command()
 def benchmark(
     case: Optional[str] = typer.Option(
-        None, "--case", help="Run a single case by name (argus_demo|juice_shop|dvwa|vampi). Omit to run all."
+        None, "--case", help="Run a single case by name (argus_demo, dvwa, nodegoat_code, …). Omit to run all."
     ),
     fmt: str = typer.Option("markdown", "--format", help="markdown | json"),
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Write the report to this file instead of stdout."),
@@ -379,6 +379,8 @@ def benchmark(
 
     `argus_demo` needs no Docker (runs against the bundled in-process target);
     juice_shop/dvwa/vampi pull and attack real, well-known vulnerable images.
+    The cases ending in `_code` only read a public project's code: nothing is
+    attacked or run.
     """
     import json as _json
 
@@ -415,7 +417,10 @@ def benchmark(
     # finding at all on a clean target is always a regression (the exact bug
     # class fixed in v1.2.12 — a scanner reporting fake vulnerabilities on a
     # site with none — should never again ship silently).
-    false_positive_cases = [r for r in results if r.is_clean_target and r.total_findings > 0]
+    # Reading a real project may leave something worth checking, but nothing it
+    # calls a problem.
+    false_positive_cases = [r for r in results if r.is_clean_target
+                            and (r.stated if CASES[r.case].kind == "read" else r.total_findings) > 0]
     if false_positive_cases:
         names_str = ", ".join(f"{r.case} ({r.total_findings} finding(s))" for r in false_positive_cases)
         out.error(f"False positives on a known-clean target: {names_str}")
