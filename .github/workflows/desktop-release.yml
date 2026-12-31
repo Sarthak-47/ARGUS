@@ -85,8 +85,10 @@ jobs:
           - **An LLM is optional.** Without one, Argus runs its deterministic passes (rules,
             secrets, dependency CVEs, IaC) and reports exactly what they find. Point it at a
             local Ollama model or your own Groq/Gemini/Claude/OpenRouter key in Settings to
-            add reasoning, false-positive triage, and fix generation. Nothing leaves your
-            machine unless you configure a cloud provider.
+            add reasoning, false-positive triage, and fix generation. Your code stays
+            on your machine unless you configure a cloud provider. The dependency checks do
+            send package names and versions, never code, to OSV, npm and PyPI. Set
+            `ARGUS_OFFLINE=1` to turn that off.
           - **Attacking a repo needs Docker running.** Argus starts your code in a sealed
             container and attacks that copy. The Docker client ships with the app, but Docker
             Desktop itself must be installed and running. An app you already have running
