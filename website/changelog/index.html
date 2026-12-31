@@ -57,6 +57,24 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.5.0">
+  <h2>1.5.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus now reads your Supabase and Firebase access rules and tells you who can reach your data. It only reads your project's files: it never connects to your database or uses a key it finds.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Supabase</b>: replays your SQL migrations in order and checks where each table ends up. It reports tables with row level security off, policies that let anyone (or anyone who signs up) read personal data or change rows, policies that trust <code>user_metadata</code>, which users can edit themselves, storage policies that only check the bucket, views that skip row security, and <code>security definer</code> functions without a fixed search path. Most fixes come as SQL you can paste.</li>
+      <li><b>Firebase</b>: checks Firestore, Storage and Realtime Database rules for data open to everyone or to any signed-in user, including test mode and the date it runs out.</li>
+      <li><b>The Supabase service key in the browser</b>: flags it when a public variable such as <code>NEXT_PUBLIC_…SERVICE_ROLE…</code> would put it in your web page.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li>Supabase's public <code>anon</code> key is no longer reported as a leaked secret, since it's meant to be in your page. A leaked <code>service_role</code> key is now critical instead of medium.</li>
+      <li><code>"env(NAME)"</code> in Supabase's <code>config.toml</code> is no longer reported as a hardcoded secret. It only names an environment variable.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.4.0">
   <h2>1.4.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -339,16 +357,6 @@
     <h3>Fixed</h3>
     <ul>
       <li><b><code>argus mcp-server</code> crashed with a raw traceback</b> on a base install missing the optional <code>[mcp]</code> extra, instead of the clean install-hint message every other optional integration (semgrep, pip-audit, trivy, docker) already gives. Now prints <code>pip install 'argus-panoptes[mcp]'</code> and exits cleanly.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.19">
-  <h2>1.2.19<time datetime="2026-07-21">21 July 2026</time></h2>
-  <div>
-    <h3>Fixed</h3>
-    <ul>
-      <li><b>Blind SSRF/SQLi/XSS callback detection silently failed against Argus's own Docker-sandboxed targets.</b> Found via rigorous testing with a real vulnerable sample app: attacking an already-running URL correctly confirmed a blind SSRF, but attacking the exact same app through <code>argus attack &lt;repo-path&gt;</code> (Phase 2's own Docker-sandbox flow) always reported 0 confirmed, with no error anywhere — the callback URL handed to a sandboxed target said <code>127.0.0.1</code>, which inside that container means its own loopback, not the host running the callback listener. Now advertises <code>host.docker.internal</code> to targets Argus sandboxed itself, verified end-to-end.</li>
     </ul>
   </div>
 </article>

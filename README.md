@@ -82,7 +82,7 @@ Risk Score 98/100  [CRITICAL]
 
 | Phase | What it does |
 |---|---|
-| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, Supabase and Firebase access rules, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
+| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, Supabase and Firebase access rules, API routes with no login or ownership check, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
 | **2 · Attack Agent** | Points a swarm of **21 specialised agents** at the running app — orchestrated in a loop, with an out-of-band callback server to confirm *blind* vulnerabilities, and every confirmed finding carries a runnable proof-of-concept (curl command + real request/response), not just a description. |
 
 ### The attack swarm
@@ -322,7 +322,7 @@ an obvious vulnerable pattern *before* it ever lands in git history. Add to your
 ```yaml
 repos:
   - repo: https://github.com/Sarthak-47/ARGUS
-    rev: v1.4.0
+    rev: v1.5.0
     hooks:
       - id: argus            # blocks on HIGH+ findings (use `argus-strict` for MEDIUM+)
 ```
@@ -447,7 +447,7 @@ machine through Ollama.
   engine data, including captured PoCs and one-finding fixes you can undo.
 - ✅ **Desktop shell**: Tauri 2.0 wraps the GUI as a real native app that invokes the Python engine
   directly (real scans, not just dropped-in JSON). `desktop-release.yml` builds Windows/macOS
-  (Apple Silicon)/Linux installers on tag; v0.1.0–v1.4.0 published. Ships with no demo
+  (Apple Silicon)/Linux installers on tag; v0.1.0–v1.5.0 published. Ships with no demo
   data — every screen shows real engine output or an honest empty/first-run state.
 - ✅ **CI-ready**: SARIF output, `--fail-on`, per-rule policy gating (`.argus-policy.toml`),
   GitHub Action, Docker image, green test suite (730+ tests).
