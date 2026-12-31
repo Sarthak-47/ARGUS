@@ -5,6 +5,38 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus reads for more kinds of holes, cries wolf less, and its benchmark asks
+fairer questions, including on an app it was never tuned for.
+
+### Added
+- **More holes found by reading**: SQL joined with `+`, NoSQL injection through
+  `$where`, a server that requests an address the visitor picks (SSRF), XML
+  files that can read your server's files (XXE), uploads unpacked as objects
+  (`node-serialize`), pages and templates that don't escape what they show, a
+  session or signing secret written in the code, and regular expressions one
+  long input can freeze.
+- **Benchmark cases that only read code**: NodeGoat, DVNA, VAmPI and DVWS-Node,
+  each fixed to one commit and scored against every hole its own documentation
+  lists. A clean project counts false alarms. Nothing is attacked or run.
+- The benchmark report lists **which finding earned each point**.
+
+### Changed
+- **Fairer benchmark questions.** Juice Shop was asked about GraphQL, which it
+  doesn't have. DVWA's command injection point could be earned by a second SQL
+  finding, and its missing headers by any setup problem. VAmPI had a question
+  about numeric ids it doesn't use, and none about rate limiting. Scores from
+  before 1.9.0 can't be compared with later ones.
+
+### Fixed
+- **Far fewer false secret alarms.** Made-up passwords in tests, `${VARIABLE}`
+  placeholders, default database logins on your own computer, expired tokens,
+  checksums, links and plain names are left alone. Real key formats are still
+  reported everywhere. Odd-looking strings are now one entry per file that
+  lists the other lines.
+- One hole seen by two rules is reported once. A function of your own named
+  `exec` is no longer taken for a shell, and `jwt.decode(verify=False)` is no
+  longer called a certificate problem.
+
 ## [1.8.0] — 2026-12-31
 
 Known problems first. What Argus only suspects now sits in a group of its own.
