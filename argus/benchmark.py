@@ -477,6 +477,72 @@ VAMPI_READ = [
                      file="config.py"),
 ]
 
+# PHP, Java and Ruby. These three were not opened, nor scanned, until the checks
+# for those languages were finished, and the lists below were written before the
+# first scan. As with DVWS-Node: don't write a rule because one is missed here.
+
+# The full list in XVWA's README, one page per hole.
+_XVWA = "vulnerabilities/"
+XVWA_READ = [
+    GroundTruthEntry("SQL injection, error based", cwe="CWE-89", file=_XVWA + "sqli/home.php"),
+    GroundTruthEntry("SQL injection, blind", cwe="CWE-89", file=_XVWA + "sqli_blind/home.php"),
+    GroundTruthEntry("OS command injection", cwe="CWE-78", file=_XVWA + "cmdi/home.php"),
+    GroundTruthEntry("XPath injection", cwe="CWE-643", file=_XVWA + "xpath/home.php"),
+    GroundTruthEntry("Formula injection", cwe="CWE-1236", file=_XVWA + "formula_injection/export.php"),
+    GroundTruthEntry("PHP object injection", cwe="CWE-502", file=_XVWA + "php_object_injection/home.php"),
+    GroundTruthEntry("Any file can be uploaded", cwe="CWE-434", file=_XVWA + "fileupload/home.php"),
+    GroundTruthEntry("Reflected XSS", cwe="CWE-79", file=_XVWA + "reflected_xss/home.php"),
+    GroundTruthEntry("Stored XSS", cwe="CWE-79", file=_XVWA + "stored_xss/home.php"),
+    GroundTruthEntry("DOM XSS", cwe="CWE-79", file=_XVWA + "dom_xss/home.php"),
+    GroundTruthEntry("SSRF", cwe="CWE-918", file=_XVWA + "ssrf_xspa/home.php"),
+    GroundTruthEntry("File inclusion", cwe=("CWE-98", "CWE-22", "CWE-73", "CWE-829"), file=_XVWA + "fi/home.php"),
+    GroundTruthEntry("Session issues", cwe=("CWE-384", "CWE-613", "CWE-1004", "CWE-614")),
+    GroundTruthEntry("IDOR", cwe="CWE-639", file=_XVWA + "idor/home.php"),
+    GroundTruthEntry("Missing check on who may do it", cwe=_NO_CHECK, file=_XVWA + "missfunc/home.php"),
+    GroundTruthEntry("CSRF", cwe="CWE-352", file=_XVWA + "csrf/home.php"),
+    GroundTruthEntry("Weak cryptography", cwe=("CWE-327", "CWE-328", "CWE-916"), file=_XVWA + "crypto/home.php"),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file=(_XVWA + "redirect/home.php", _XVWA + "redirect/redirect.php")),
+    GroundTruthEntry("Template injection", cwe=("CWE-1336", "CWE-94"), file=(_XVWA + "ssti/home.php", _XVWA + "ssti/ssti.php")),
+]
+
+# docs/flaws in the repository. CWE-113 is left out: its own page says it
+# can't be used in this project.
+VERADEMO_READ = [
+    GroundTruthEntry("SQL injection", cwe="CWE-89", file="controller/UserController.java"),
+    GroundTruthEntry("SQL injection by a stored name", cwe="CWE-89",
+                     file=("commands/IgnoreCommand.java", "commands/ListenCommand.java", "commands/RemoveAccountCommand.java")),
+    GroundTruthEntry("Command injection", cwe="CWE-78", file="controller/ToolsController.java"),
+    GroundTruthEntry("Unsafe deserialisation of a cookie", cwe="CWE-502", file="utils/UserFactory.java"),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file="controller/UserController.java"),
+    GroundTruthEntry("Path traversal", cwe=("CWE-22", "CWE-73"), file="controller/UserController.java"),
+    GroundTruthEntry("Cross-site scripting", cwe="CWE-79", file=(".jsp", "controller/BlabController.java")),
+    GroundTruthEntry("Passwords hashed with MD5", cwe=("CWE-327", "CWE-328", "CWE-916"),
+                     file=("controller/UserController.java", "utils/User.java")),
+    GroundTruthEntry("Class chosen by the visitor", cwe="CWE-470", file="controller/BlabController.java"),
+    GroundTruthEntry("Format string from the visitor", cwe="CWE-134", file="controller/UserController.java"),
+    GroundTruthEntry("Log injection", cwe=("CWE-117", "CWE-93")),
+    GroundTruthEntry("Stack traces and server details shown", cwe=("CWE-200", "CWE-209", "CWE-489")),
+    GroundTruthEntry("Session fixation", cwe=("CWE-384", "CWE-1004")),
+    GroundTruthEntry("Name put in the session before sign-up is done", cwe=("CWE-501", "CWE-287")),
+]
+
+# spec/vulnerabilities in the repository: every hole it has a test for.
+RAILSGOAT_READ = [
+    GroundTruthEntry("SQL injection in account settings", cwe="CWE-89", file="controllers/users_controller.rb"),
+    GroundTruthEntry("Command injection in file backup", cwe="CWE-78", file="models/benefits.rb"),
+    GroundTruthEntry("Any file can be downloaded", cwe=("CWE-22", "CWE-73"), file="controllers/benefit_forms_controller.rb"),
+    GroundTruthEntry("Reading someone else's work info", cwe="CWE-639", file="controllers/work_info_controller.rb"),
+    GroundTruthEntry("Users can make themselves admin", cwe="CWE-915", file="controllers/users_controller.rb"),
+    GroundTruthEntry("Open redirect after login", cwe="CWE-601", file="controllers/sessions_controller.rb"),
+    GroundTruthEntry("Admin check can be skipped", cwe=_NO_CHECK, file="controllers/admin_controller.rb"),
+    GroundTruthEntry("XSS in the page header", cwe="CWE-79", file="layouts/shared/_header.html.erb"),
+    GroundTruthEntry("Passwords hashed with MD5", cwe=("CWE-327", "CWE-328", "CWE-916"), file="models/user.rb"),
+    GroundTruthEntry("Weak passwords are accepted", cwe="CWE-521"),
+    GroundTruthEntry("Login says which part was wrong", cwe=("CWE-203", "CWE-204")),
+    GroundTruthEntry("CSRF", cwe="CWE-352"),
+    GroundTruthEntry("Social security numbers kept and shown in full", cwe=("CWE-200", "CWE-311", "CWE-312", "CWE-359")),
+]
+
 CASES: dict[str, BenchmarkCase] = {
     "argus_demo": BenchmarkCase(
         name="argus_demo", description="Argus's own bundled vulnerable app (local, no Docker needed)",
@@ -541,6 +607,15 @@ CASES.update({c.name: c for c in (
     BenchmarkCase(
         name="dvws_code", description="DVWS-Node, code only (Express) — never used to tune Argus", kind="read",
         repo="snoopysecurity/dvws-node", commit="4221c04f132960a0ccca4bf5aa5f3a9f53172778", ground_truth=DVWS_READ),
+    BenchmarkCase(
+        name="xvwa_code", description="XVWA, code only (PHP) — never used to tune Argus", kind="read",
+        repo="s4n7h0/xvwa", commit="fb30fa517d288e618b521d252f61107ef6a24797", ground_truth=XVWA_READ),
+    BenchmarkCase(
+        name="verademo_code", description="VeraDemo, code only (Java, Spring) — never used to tune Argus", kind="read",
+        repo="veracode/verademo", commit="d2d1a34119a6eba955a24ab2b7935fe94c1c7286", ground_truth=VERADEMO_READ),
+    BenchmarkCase(
+        name="railsgoat_code", description="OWASP RailsGoat, code only (Rails) — never used to tune Argus", kind="read",
+        repo="OWASP/railsgoat", commit="f5951f13089d85c979de09e7da3c8c0fb982f94a", ground_truth=RAILSGOAT_READ),
     # A well-kept starter project, read by hand: nothing Argus says about it is right.
     BenchmarkCase(
         name="clean_express_code", description="node-express-boilerplate, code only — counts false alarms",
