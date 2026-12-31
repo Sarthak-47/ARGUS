@@ -18,6 +18,11 @@ calling, or whose record it is. It reads the code only and sends nothing.
   real one is missing, and tokens accepted without checking the signature.
 - **SQL that spans several lines** with values put straight into it, in
   JavaScript, TypeScript and Python.
+- **Fixes are tried before you save them.** Argus makes the change on a private
+  copy, repeats the check that found the problem, and says **Closes the hole**,
+  **Still open** or **Not proven**. It works in the app and in `argus fix`. The
+  copy is deleted afterwards, and none of your code is run. A hole that an
+  attack found stays "Not proven" until you attack the running app again.
 
 ## [1.5.0] — 2026-12-31
 
