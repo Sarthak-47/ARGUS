@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.12.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.12.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.12.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Once a hole is closed, Argus can write a test for your project that fails if it ever comes back.</description>
+    </item>
+    <item>
       <title>1.11.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.11.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.11.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.27</guid>
       <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
       <description>A sandboxed target's port was published to every network interface (0.0.0.0), not just the scanning machine's loopback, for the whole duration of any sandboxed attack.</description>
-    </item>
-    <item>
-      <title>1.2.26</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.26</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.26</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>Phase 2 can now sandbox almost any repo, not just a fixed stack list. When no deterministic stack probe recognizes a repo (Go, Rust, Java, .NET, unusual layouts, ...) and an LLM provider is configured, Argus asks it to identify the stack and write a Dockerfile — verified before it's ever trusted (the sandbox actually checks the container becomes reachable, so a wrong guess fails cleanly instead of silently reporting "0 findings, clean"). Includes one corrective retry for the common multi-stage glibc/musl mismatch mistake. Verified end-to-end against a real Go repo with no Dockerfile. Raw-scan-only mode (no provider configured) is unaffected.</description>
     </item>
 <!-- items:end -->
   </channel>
