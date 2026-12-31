@@ -84,7 +84,12 @@ RULES: list[dict] = [
     {
         "id": "js-child-process", "title": "Possible command injection (child_process)",
         "severity": Severity.HIGH, "category": "injection", "langs": {"JavaScript", "TypeScript"},
-        "pattern": re.compile(r"(?i)(?:child_process\.)?exec(?:Sync)?\s*\(\s*(?:`[^`]*\$\{|['\"].*['\"]\s*\+|[A-Za-z_]\w*)"),
+        # pattern.exec(text) is a regular expression, and a project may have its own exec().
+        "file_require": re.compile(r"child_process"),
+        "pattern": re.compile(r"(?:(?:child_process|childProcess|\bcp)['\"]?\)?\.|(?<![\w.$]))exec(?:Sync)?\s*\(\s*"
+                              r"(?:`[^`]*\$\{|['\"].*['\"]\s*\+|(?!function\b|async\b)[A-Za-z_]\w*)"),
+        # A command that is only a variable may well be a fixed one.
+        "unsure": re.compile(r"exec(?:Sync)?\s*\(\s*[A-Za-z_]\w*\s*[,)]"),
         "cwe": "CWE-78",
         "fix": "Use execFile/spawn with an argument array instead of exec with an interpolated string.",
     },
@@ -225,7 +230,8 @@ RULES: list[dict] = [
     {
         "id": "verify-disabled", "title": "TLS certificate verification disabled",
         "severity": Severity.HIGH, "category": "misconfig", "langs": {"Python", "JavaScript", "TypeScript"},
-        "pattern": re.compile(r"(?i)(?:verify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0)"),
+        "pattern": re.compile(r"(?i)(?:(?<!\w)verify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0)"),
+        "unless": re.compile(r"\bdecode\s*\("),  # jwt.decode(…, verify=False) is about the token
         "cwe": "CWE-295",
         "fix": "Never disable certificate verification; fix the underlying trust-store issue instead.",
     },
@@ -320,7 +326,7 @@ RULES: list[dict] = [
                "never by formatting them into the SQL string.",
     },
     {
-        "id": "py-sqlalchemy-text-built", "title": "Possible SQL injection (SQLAlchemy text() with built string)",
+        "id": "py-sqlalchemy-text-built", "skip_tests": True, "title": "Possible SQL injection (SQLAlchemy text() with built string)",
         "severity": Severity.HIGH, "category": "injection", "langs": {"Python"},
         "pattern": re.compile(r"\btext\s*\(\s*(?:f['\"]|['\"].*['\"]\s*[+%]|.*\.format\()"),
         "file_require": re.compile(r"\bsqlalchemy\b"),
@@ -369,6 +375,68 @@ RULES: list[dict] = [
         "cwe": "CWE-611",
         "fix": "Parse untrusted XML with defusedxml, which disables external entity/DTD resolution (XXE).",
     },
+    # ---------------- Web app holes ----------------
+    {
+        "id": "nosql-where", "title": "Possible NoSQL injection (a value inside $where)",
+        "severity": Severity.HIGH, "category": "injection", "langs": {"JavaScript", "TypeScript", "Python"},
+        "pattern": re.compile(r"\$where['\"]?\s*:\s*(?:`[^`]*\$\{|f['\"]|['\"].*['\"]\s*[+%])"),
+        "cwe": "CWE-943",
+        "fix": "MongoDB runs $where as JavaScript. Use normal operators instead, for example "
+               "{ userId: id, stocks: { $gt: Number(threshold) } }.",
+    },
+    {
+        "id": "js-unserialize", "title": "Unsafe deserialisation (node-serialize)",
+        "severity": Severity.CRITICAL, "category": "deserialization", "langs": {"JavaScript", "TypeScript"},
+        "pattern": re.compile(r"\bunserialize\s*\("), "file_require": re.compile(r"['\"](?:node-serialize|serialize-to-js)['\"]"),
+        "cwe": "CWE-502",
+        "fix": "This library runs functions it finds in the data. Read the data with JSON.parse and check its shape.",
+    },
+    {
+        "id": "js-xxe", "title": "XML parser reads external entities (XXE)",
+        "severity": Severity.HIGH, "category": "deserialization", "langs": {"JavaScript", "TypeScript"},
+        "pattern": re.compile(r"\bnoent\s*:\s*true"),
+        "cwe": "CWE-611",
+        "fix": "Remove noent: true. With it, an uploaded XML file can read files from your server.",
+    },
+    {
+        "id": "app-secret-literal", "skip_tests": True, "title": "The app's signing secret is written in the code",
+        "severity": Severity.HIGH, "category": "secret", "langs": {"Python"},
+        "pattern": re.compile(r"(?:\bSECRET_KEY\b['\"]?\]?|\.secret_key)\s*=\s*['\"][^'\"]+['\"]"),
+        "cwe": "CWE-798",
+        "fix": "Read it from an environment variable, make it long and random, and replace the old one: with it, "
+               "anyone can sign their own login cookie or token.",
+    },
+    {
+        "id": "template-no-escape", "title": "Templates don't escape what they show",
+        "severity": Severity.MEDIUM, "category": "xss", "langs": {"JavaScript", "TypeScript", "Python"},
+        "pattern": re.compile(r"\bautoescape['\"]?\s*[:=]\s*(?:false|False)\b"),
+        "cwe": "CWE-79",
+        "fix": "Turn autoescape on, and mark the few values that really hold HTML as safe one by one.",
+    },
+    {
+        "id": "ejs-raw-output", "once": True, "title": "Page shows a value without escaping it (<%-)",
+        "severity": Severity.MEDIUM, "category": "xss", "langs": {"HTML"},
+        "pattern": re.compile(r"<%-\s*(?!include\b|partial\b|body\b|layout|contentFor|block\b|script|style|css|js\b)"
+                              r"[A-Za-z_$][\w$]*(?:\.[\w$]+|\[[^\]]*\])+\s*-?%>"),
+        "cwe": "CWE-79",
+        "fix": "Use <%= value %>, which escapes it. Keep <%- for HTML you made yourself.",
+    },
+    {
+        "id": "page-innerhtml", "once": True, "title": "XSS sink: assignment to innerHTML",
+        "severity": Severity.MEDIUM, "category": "xss", "langs": {"HTML"},
+        "pattern": re.compile(r"\.innerHTML\s*\+?=\s*(?:`[^`]*\$\{|[A-Za-z_]\w*(?:\.|\[)|['\"].*['\"]\s*\+\s*[A-Za-z_])"),
+        "cwe": "CWE-79",
+        "fix": "Use textContent, which shows the value as text instead of reading it as HTML.",
+    },
+    {
+        "id": "slow-regex", "title": "Regular expression that one long input can freeze (ReDoS)",
+        "severity": Severity.MEDIUM, "category": "dos", "langs": {"JavaScript", "TypeScript", "Python"},
+        # One repeated character class, repeated again: ([0-9]+)+
+        "pattern": re.compile(r"\((?:\?:)?(?:\[[^\]\n]+\]|\\[wds]|\.)[+*]\)[+*]"),
+        "require": re.compile(r"/.*/|\bre\.|RegExp|regex", re.I),
+        "cwe": "CWE-1333",
+        "fix": "Drop the outer repeat: ([0-9]+) matches the same text as ([0-9]+)+ without the endless retries.",
+    },
 ]
 
 _TEXT_EXT = set(LANGUAGE_BY_EXT)
@@ -411,6 +479,8 @@ _SQL_SHAPE = re.compile(
     r"(?is)^\s*(?:with\b.*?\)\s*)?(?:select\b.+\bfrom\s+(?!(?:the|your|our|an?|this|these)\b)|insert\s+into|update\s+\S+\s+set|delete\s+from\b)")
 # A template tag (sql`…`, $queryRaw`…`) turns the values into parameters.
 _JS_TEMPLATE = re.compile(r"(?<![\w$)\]>])\s*`((?:\\.|[^`\\])*)`")
+# "SELECT … WHERE login='" + login
+_JS_JOINED = re.compile(r"(?:\"((?:\\.|[^\"\\\n])*)\"|'((?:\\.|[^'\\\n])*)')\s*\+\s*([\w$][\w$.\[\]()]*)")
 # Pieces of the statement itself: table names, placeholder lists, prepared clauses.
 _SQL_PIECE = re.compile(
     r"^\s*(?:[A-Z][A-Z0-9_.]*|(?i:.*(?:placeholders?|columns?|cols|fields?|table|schema|where|clauses?|conditions?|"
@@ -419,16 +489,20 @@ _SQL_PIECE = re.compile(
 
 
 def _sql_over_lines(lang: str, text: str) -> list[tuple[int, str]]:
-    """SQL with values put straight into it, in a string that spans lines: the
-    line-by-line rules can't see those."""
+    """SQL with values put straight into it that the line-by-line rules can't
+    see: strings that span lines, or that hold quotes of their own."""
     hits: list[tuple[int, str]] = []
     if lang in ("JavaScript", "TypeScript"):
         for m in _JS_TEMPLATE.finditer(text):
             body = m.group(1)
             values = re.findall(r"\$\{([^{}]*)\}", body)
-            if "\n" in body and _SQL_SHAPE.match(body) and any(not re.fullmatch(_SQL_PIECE, v) for v in values):
+            if _SQL_SHAPE.match(body) and any(not re.fullmatch(_SQL_PIECE, v) for v in values):
                 hits.append((text.count("\n", 0, m.start(1)) + 1, body))
-    elif lang == "Python" and re.search(r"f(?:\"\"\"|\'\'\')", text):
+        for m in _JS_JOINED.finditer(text):
+            body, value = m.group(1) or m.group(2) or "", m.group(3)
+            if _SQL_SHAPE.match(body) and not re.fullmatch(_SQL_PIECE, value):
+                hits.append((text.count("\n", 0, m.start()) + 1, body))
+    elif lang == "Python" and re.search(r"\b[fF]r?[\"']", text):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
@@ -436,12 +510,63 @@ def _sql_over_lines(lang: str, text: str) -> list[tuple[int, str]]:
         except (SyntaxError, ValueError, RecursionError):
             return []
         for node in ast.walk(tree):
-            if not isinstance(node, ast.JoinedStr) or node.end_lineno == node.lineno:
+            if not isinstance(node, ast.JoinedStr):
                 continue
             body = "".join(str(v.value) if isinstance(v, ast.Constant) else "{x}" for v in node.values)
             values = [ast.unparse(v.value) for v in node.values if isinstance(v, ast.FormattedValue)]
             if _SQL_SHAPE.match(body) and any(not re.fullmatch(_SQL_PIECE, v) for v in values):
                 hits.append((node.lineno, body))
+    return hits
+
+
+# A value taken from the request, then used as the address of a request the server makes.
+_FROM_REQUEST = re.compile(
+    r"(?:const|let|var)\s+(?P<one>\w+)\s*=\s*(?:`\$\{\s*)?req\.(?:query|body|params)\b"
+    r"|(?:const|let|var)\s*\{(?P<many>[^}=]*)\}\s*=\s*(?:await\s+)?req(?:uest)?\.(?:query|body|params|json\(\))"
+    r"|^\s*(?P<py>\w+)\s*=\s*(?:flask\.)?request\.(?:args|form|values|json|get_json\(\))", re.M)
+_FETCH = (r"(?:\bfetch|\baxios(?:\.\w+)?|\bneedle(?:\.\w+)?|\bgot(?:\.\w+)?|\bsuperagent\.\w+|\brequest(?:\.(?:get|post))?"
+          r"|\bhttps?\.(?:get|request)|\brequests\.(?:get|post|put|head|request)|\bhttpx\.(?:get|post|stream)|\burlopen)")
+_FETCH_DIRECT = re.compile(
+    _FETCH + r"\(\s*(?:['\"](?:get|post)['\"]\s*,\s*)?(?:`\$\{\s*)?(?:req\.(?:query|body|params)\b|request\.(?:args|form|values|json)\b)", re.I)
+_CHECKED = re.compile(r"(?i)allow|white_?list|\bvalid|\bis_?safe|hostname|\.host\b|startswith|netloc|includes\(|safe_?url")
+
+
+def _fetches_what_visitor_says(text: str) -> list[int]:
+    """Lines where the server requests an address the visitor picked, unchecked."""
+    hits = {text.count("\n", 0, m.start()) + 1 for m in _FETCH_DIRECT.finditer(text)}
+    for m in _FROM_REQUEST.finditer(text):
+        names = [m["one"] or m["py"]] if m["one"] or m["py"] else [n.split(":")[-1].strip() for n in m["many"].split(",")]
+        near = "\n".join(text[m.end():m.end() + 2500].split("\n")[:25])
+        for name in names:
+            if not re.fullmatch(r"\w+", name or ""):
+                continue
+            use = re.search(_FETCH + r"\(\s*(?:url\s*=\s*)?(?:`\$\{\s*)?" + re.escape(name) + r"\b(?!\s*:)", near)
+            if use and not _CHECKED.search(near[:use.start()]):
+                hits.add(text.count("\n", 0, m.end() + use.start()) + 1)
+    return sorted(hits)
+
+
+_SESSION_SECRET = re.compile(
+    r"\b(?:session|cookieSession|expressSession)\s*\(\s*\{(?:[^{}]|\{[^{}]*\}){0,600}?\bsecret\s*:\s*\[?\s*(['\"])[^'\"\n]+\1")
+
+
+def _over_the_file(lang: str, text: str) -> list[tuple[int, dict]]:
+    """What one line on its own doesn't show."""
+    hits: list[tuple[int, dict]] = []
+    if lang in ("JavaScript", "TypeScript", "Python"):
+        hits += [(n, {
+            "title": "The server requests an address the visitor picks (SSRF)", "detector": "rule:request-to-visitor-url",
+            "severity": Severity.HIGH, "category": "ssrf", "cwe": "CWE-918",
+            "fix": "Keep a list of the hosts you need and refuse the rest. Otherwise a visitor can make your server "
+                   "read addresses only it can reach, like internal services or cloud credentials.",
+        }) for n in _fetches_what_visitor_says(text)]
+    if lang in ("JavaScript", "TypeScript"):
+        hits += [(text.count("\n", 0, m.start(1)) + 1, {
+            "title": "The app's signing secret is written in the code", "detector": "rule:session-secret-literal",
+            "severity": Severity.HIGH, "category": "secret", "cwe": "CWE-798", "secret": True,
+            "fix": "Read it from an environment variable, make it long and random, and replace the old one: with it, "
+                   "anyone can sign their own session cookie.",
+        }) for m in _SESSION_SECRET.finditer(text)]
     return hits
 
 
@@ -454,6 +579,8 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
                   and ("file_require" not in r or r["file_require"].search(text))]
     if not applicable:
         return out
+    told: set[str] = set()  # "once" rules that already spoke for this file
+    said: set[tuple[int, str]] = set()  # two rules can see the same hole on one line
     for idx, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith(_COMMENT_PREFIX):
@@ -461,13 +588,20 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
         if len(line) > 4000:
             continue
         for rule in applicable:
-            if not rule["pattern"].search(line):
+            if rule["id"] in told or not rule["pattern"].search(line):
+                continue
+            if "unless" in rule and rule["unless"].search(line):
                 continue
             if "require" in rule and not rule["require"].search(line):
                 continue
             extra = rule.get("extra_require_for")
             if extra and extra not in line and not rule.get("require", re.compile("")).search(line):
                 continue
+            if (idx, rule["title"]) in said:
+                continue
+            said.add((idx, rule["title"]))
+            if rule.get("once"):
+                told.add(rule["id"])
             out.append(Finding(
                 title=rule["title"],
                 severity=rule["severity"],
@@ -479,11 +613,21 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
                 description=rule["title"] + ".",
                 fix=rule["fix"],
                 cwe=rule.get("cwe"),
-                confidence="medium",
+                confidence="low" if "unsure" in rule and rule["unsure"].search(line) else "medium",
             ))
+    for line_no, about in _over_the_file(lang, text):
+        if is_test:
+            break
+        source = text.splitlines()[line_no - 1].strip()
+        about = dict(about)
+        if about.pop("secret", False):  # say where it is, not what it is
+            source = re.sub(r"(['\"])[^'\"]+\1", r"\1••••••\1", source)
+        out.append(Finding(**about, file=rel, line=line_no, evidence=source[:200], confidence="medium",
+                           description=f"{about['title']}."))
     seen = {f.line for f in out if f.cwe == "CWE-89"}
     for line_no, sql in _sql_over_lines(lang, text):
         if line_no not in seen:
+            seen.add(line_no)
             out.append(Finding(
                 title="Possible SQL injection (string-built query)", severity=Severity.HIGH, category="injection",
                 detector="rule:sql-over-lines", file=rel, line=line_no, evidence=" ".join(sql.split())[:200],

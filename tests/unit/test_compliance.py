@@ -49,6 +49,8 @@ def test_every_cwe_the_codebase_emits_is_mapped():
     # entry — the whole value of the tag is that it's always present.
     emitted: set[str] = set()
     for path in (Path(__file__).parents[2] / "argus").rglob("*.py"):
+        if path.name == "benchmark.py":  # also asks about kinds Argus has no check for
+            continue
         for num in re.findall(r"CWE-(\d+)", path.read_text(encoding="utf-8")):
             emitted.add(num)
     missing = sorted(n for n in emitted if n not in _CWE_MAP)
