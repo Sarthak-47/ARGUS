@@ -277,8 +277,11 @@ _HAS_ID = re.compile(r"(?i)[:\[{<][^/\]}>]*(?:id|uuid|slug|key|number)\s*[\]}>]?
 _DECLARES = re.compile(
     r"(?:\b(?:const|let|var)\s+)?(\{[^{}=]*\}|\[[^\]=]*\]|\b[A-Za-z_]\w*)\s*(?::\s*[\w<>\[\]| .]+)?=(?![=>])\s*([^;\n]+)[;\n]?")
 
+# In Python, "user=current_user" inside a call is an argument, not a variable.
+_DECLARES_PY = re.compile(r"(?m)^\s*([A-Za-z_][\w, ]*?)\s*(?::[^=\n]+)?=(?!=)\s*([^\n]+)$")
 
-def _ignores_identity(path: str, body: str) -> bool:
+
+def _ignores_identity(path: str, body: str, python: bool = False) -> bool:
     """True when who is signed in is at most looked up and tested for being there."""
     names: set[str] = set()
     # An id taken from the address says which record, not who is asking.
@@ -294,7 +297,7 @@ def _ignores_identity(path: str, body: str) -> bool:
         names.update(re.findall(r"[A-Za-z_]\w*", m.group(1)))
         return " "
 
-    text = _DECLARES.sub(note, body)
+    text = (_DECLARES_PY if python else _DECLARES).sub(note, body)
     # "if (!session?.user)", "if not user:", "user === null"
     text = re.sub(r"(?:!|\bnot\s+)\s*[\w.?]+(?![\w.?(])|[\w.?]+\s*(?:===?|is)\s*(?:null|undefined|None)", " ", text)
     text = re.sub(r"(['\"])(?:(?!\1)[^\\\n]|\\.)*\1", lambda m: m.group() if ":" in m.group() or "=" in m.group() else " ",
@@ -359,7 +362,7 @@ def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
     no_owner = [r for r in checked if _HAS_ID.search(r.path if r.method != "ACTION" else "")
                 and (_changes_data(r) or (r.method == "GET" and _PRIVATE.search(_subject(r)) and _reads_data(r)))
                 and not _ROLE_GUARD.search(r.guards) and not re.search(r"(?i)admin", r.path + r.file)
-                and not _ROW_SECURITY.search(r.body) and not _OPEN_PATH.search(r.path) and _ignores_identity(r.path, r.body)]
+                and not _ROW_SECURITY.search(r.body) and not _OPEN_PATH.search(r.path) and _ignores_identity(r.path, r.body, r.file.endswith(".py"))]
     if whole_app:  # the guard may well check more than the login
         no_owner = [r for r in no_owner if r.guarded or _signs(r.guards)]
     for file, group in _by_file(no_owner):
