@@ -57,6 +57,28 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.8.0">
+  <h2>1.8.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Known problems first. What Argus only suspects now sits in a group of its own.</p>
+    <h3>Changed</h3>
+    <ul>
+      <li><b>Suspicions have their own group.</b> What Argus saw signs of but couldn't prove is now listed under <b>Worth checking</b>, below the known problems, in the app, the terminal and the web and Markdown reports. They're counted separately, never hidden, and still count towards the risk score. "Fix first" only lists known problems. In JSON, each finding has <code>worth_checking</code>.</li>
+    </ul>
+  </div>
+</article>
+
+<article class="rel" id="v1.7.0">
+  <h2>1.7.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus now tries a fix before you save it, and tells you whether it works.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Fixes are tried first.</b> Argus makes the change on a private copy, repeats the check that found the problem, and says <b>Closes the hole</b>, <b>Still open</b> or <b>Not proven</b>. It works in the app and in <code>argus fix</code>. The copy is deleted afterwards, and none of your code is run. A hole that an attack found stays "Not proven" until you attack the running app again.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.6.0">
   <h2>1.6.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -341,26 +363,6 @@
     <ul>
       <li><b>Argus now clearly reports when a scan is blocked by bot protection.</b> Scanning a Vercel/Cloudflare/WAF-protected site used to produce a thin, low-risk result that looked like a clean bill of health when really the scan never got past the challenge page. ReconBot now detects the common anti-automation providers (Vercel, Cloudflare, Imperva, Sucuri, AWS WAF, generic CAPTCHA walls) and reports a plain-language notice that the real app wasn't reached and the results don't reflect its actual security.</li>
       <li><b>Two clear scan modes in the desktop app: Code vs Website.</b> New Scan now starts with a single choice — scan a repo/local folder (reads the source, with an optional Docker-sandboxed attack), or scan a live website URL (attacks it directly) — instead of two overlapping fields and toggles. The Dashboard gains matching "Scan code" / "Scan a website" quick-start buttons.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.22">
-  <h2>1.2.22<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Fixed</h3>
-    <ul>
-      <li><b>Reports no longer show a misleading "closed since" diff across different targets.</b> A live-URL attack could display a previous <em>local code scan's</em> findings (SQL injection, YAML deserialisation, etc. — things a URL attack can't produce) as if they'd been fixed on the current target. The since-last-scan diff now renders only when the previous scan was the same target.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.21">
-  <h2>1.2.21<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Added</h3>
-    <ul>
-      <li><b>A fresh desktop install now starts with an empty Recent Scans list.</b> Scan history lives in <code>~/.argus</code> (which survives an uninstall/reinstall), so a reinstalled app used to show the previous install's scans. The app now records each install's moment and shows only scans run after it; a reinstall resets the list, and new scans accumulate from there. The CLI's <code>argus history</code> still shows everything.</li>
     </ul>
   </div>
 </article>
