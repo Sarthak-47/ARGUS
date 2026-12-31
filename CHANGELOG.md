@@ -5,6 +5,17 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus now tries a fix before you save it, and tells you whether it works.
+
+### Added
+- **Fixes are tried first.** Argus makes the change on a private copy, repeats
+  the check that found the problem, and says **Closes the hole**, **Still open**
+  or **Not proven**. It works in the app and in `argus fix`. The copy is deleted
+  afterwards, and none of your code is run. A hole that an attack found stays
+  "Not proven" until you attack the running app again.
+
+## [1.6.0] — 2026-12-31
+
 Argus now reads your API routes and points out the ones that forget to ask who is
 calling, or whose record it is. It reads the code only and sends nothing.
 
@@ -18,11 +29,6 @@ calling, or whose record it is. It reads the code only and sends nothing.
   real one is missing, and tokens accepted without checking the signature.
 - **SQL that spans several lines** with values put straight into it, in
   JavaScript, TypeScript and Python.
-- **Fixes are tried before you save them.** Argus makes the change on a private
-  copy, repeats the check that found the problem, and says **Closes the hole**,
-  **Still open** or **Not proven**. It works in the app and in `argus fix`. The
-  copy is deleted afterwards, and none of your code is run. A hole that an
-  attack found stays "Not proven" until you attack the running app again.
 
 ## [1.5.0] — 2026-12-31
 
