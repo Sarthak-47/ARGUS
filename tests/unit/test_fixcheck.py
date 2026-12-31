@@ -108,3 +108,12 @@ def test_a_secret_still_has_to_be_replaced(tmp_path):
     f = scan_secrets(tmp_path)[0]
     said = run(tmp_path, f, "const password = process.env.PASSWORD;\n")
     assert said["state"] == "closes" and "Replace the key" in said["text"]
+
+
+def test_a_followed_value_can_be_tried_on_a_copy(tmp_path):
+    bad = '<?php\n$id = $_GET["id"];\nmysqli_query($db, "SELECT * FROM users WHERE id = " . $id);\n'
+    good = '<?php\n$q = $db->prepare("SELECT * FROM users WHERE id = ?");\n'
+    (tmp_path / "a.php").write_text(bad, encoding="utf-8")
+    [f] = [x for x in scan_rules(tmp_path) if x.detector.startswith("follow:")]
+    assert check_change(tmp_path, "a.php", bad.encode(), good.encode(), f)["state"] == "closes"
+    assert check_change(tmp_path, "a.php", bad.encode(), bad.encode() + b"\n", f)["state"] == "open"
