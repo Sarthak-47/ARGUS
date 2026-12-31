@@ -308,6 +308,8 @@ h1, h2 { font-family: var(--display); font-weight: 850; font-stretch: 125%; lett
 p.ln.y span { font-family: var(--text); font-size: 16px; font-weight: 500; max-width: 88ch; }
 .rw { display: flex; align-items: center; gap: 12px; padding: 5px 0 1px 74px; font-size: 15.5px; line-height: 1.35; min-height: 52px; }
 .rw span { margin-left: 4px; max-width: 58ch; }
+.vd { font-weight: 700; }
+.vd::after { content: "."; }
 .kept { flex: none; display: flex; align-items: center; gap: 12px; padding-top: 16px; font-weight: 500; }
 .kept span { flex: 1; }
 
