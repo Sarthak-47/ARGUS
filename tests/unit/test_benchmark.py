@@ -423,3 +423,18 @@ def test_clean_project_that_only_leaves_something_to_check_is_not_called_a_failu
     assert "1 worth checking, 0 stated as problems ✓" in render_markdown([r])
     r.stated = 1
     assert "1 false positive(s), 1 stated as problems ✗" in render_markdown([r])
+
+
+def test_a_neighbouring_problem_does_not_earn_the_point():
+    from argus.benchmark import CASES
+
+    cases = {c.name: c for c in (CASES.values() if isinstance(CASES, dict) else CASES)}
+    wrong = [
+        ("argus_demo", "JWT signed", _f(detector="authbreaker:cookie-flags")),
+        ("juice_shop", "JWT/session", _f(detector="authbreaker:cookie-flags")),
+        ("dvwa", "CSRF", _f(detector="csrfhunter:clickjacking")),
+        ("vampi", "SQL injection", _f(detector="injector:sqli-error", endpoint="GET http://x/createdb")),
+    ]
+    for case, question, finding in wrong:
+        entry = next(e for e in cases[case].ground_truth if e.description.startswith(question))
+        assert not entry.matches(finding), (case, question)

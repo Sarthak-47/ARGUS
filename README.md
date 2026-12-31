@@ -465,11 +465,12 @@ Every scanner claims to catch things. Argus measures it: `argus benchmark` runs
 the full attack swarm against known-vulnerable apps — OWASP Juice Shop, DVWA,
 VAmPI, plus Argus's own bundled demo target — and reports a real detection rate
 against a hand-curated ground truth of each app's documented vulnerabilities
-(scoped to what Argus's detectors actually target, not a full CVE dump).
+(scoped to what Argus's detectors actually target, not a full CVE dump). It also
+reads the code of four broken projects and a clean one, without running them.
 
 ```bash
 argus benchmark --case argus_demo   # runs locally, no Docker needed
-argus benchmark                     # the full suite (juice_shop/dvwa/vampi need Docker)
+argus benchmark                     # the full suite (juice_shop/dvwa/vampi need Docker, the *_code cases need git)
 ```
 
 The [`benchmark.yml`](.github/workflows/benchmark.yml) GitHub Action runs the
@@ -479,15 +480,31 @@ real bugs: `argus demo`'s advertised `INJECTOR:SQLI-ERROR` output wasn't
 actually firing until the ground truth exposed it, and a category mismatch was
 silently hiding a real detection.
 
-The latest published run (v1.4.0, on GitHub's own runners, against real Docker targets):
+The latest run (v1.9.0, on GitHub's own runners). **Attacked while running:**
 
 | App | Found | Missed |
 |---|---|---|
 | `argus_demo` (bundled) | **14 of 14** | |
-| `dvwa` | **6 of 6** | |
-| `juice_shop` | **3 of 7** | Cross-site scripting, other people's baskets (IDOR), weak tokens, an open API schema |
-| `vampi` | **3 of 5** | Other people's data (BOLA), weak tokens |
+| `dvwa` | **4 of 6** | Command injection, forged requests (CSRF) |
+| `juice_shop` | **3 of 6** | Cross-site scripting, other people's baskets (IDOR), weak tokens |
+| `vampi` | **1 of 5** | SQL injection, other people's books (BOLA), weak tokens, no rate limiting |
 | `clean_spa` (nothing wrong with it) | **0 false alarms** | |
+
+**Only read, nothing run or attacked,** scored against every hole each project's own documentation lists:
+
+| Project | Found | |
+|---|---|---|
+| `dvws_code` (DVWS-Node) | **5 of 55** | Argus was never tuned on this one, so it's the fairest number here |
+| `nodegoat_code` | **7 of 12** | New checks were written after reading this project |
+| `dvna_code` | **8 of 15** | The same |
+| `vampi_code` | **2 of 9** | The same |
+| `clean_express_code` (nothing wrong with it) | **0 false alarms** | 1 thing marked "worth checking" |
+
+These scores are lower than the ones published before v1.9.0 because **some of our questions were wrong**, and
+most of the mistakes flattered Argus. DVWA's CSRF point went to a clickjacking finding, its command injection
+point to a second SQL finding, and one of VAmPI's to a finding on the wrong address. Juice Shop was asked about
+GraphQL, which it doesn't have. Every point now needs the right kind of hole in the right place, and the report
+says which finding earned it. Attack results can also differ a little from run to run.
 
 That's the point of a benchmark: it tells you what's actually true, not what
 sounds good, and the full run-by-run history of what changed and why is in
