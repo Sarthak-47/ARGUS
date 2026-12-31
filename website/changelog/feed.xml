@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.11.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.11.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.11.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Argus now reads PHP, Java and Ruby properly, including Laravel, Spring and Rails.</description>
+    </item>
+    <item>
       <title>1.10.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.10.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.10.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.26</guid>
       <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
       <description>Phase 2 can now sandbox almost any repo, not just a fixed stack list. When no deterministic stack probe recognizes a repo (Go, Rust, Java, .NET, unusual layouts, ...) and an LLM provider is configured, Argus asks it to identify the stack and write a Dockerfile — verified before it's ever trusted (the sandbox actually checks the container becomes reachable, so a wrong guess fails cleanly instead of silently reporting "0 findings, clean"). Includes one corrective retry for the common multi-stage glibc/musl mismatch mistake. Verified end-to-end against a real Go repo with no Dockerfile. Raw-scan-only mode (no provider configured) is unaffected.</description>
-    </item>
-    <item>
-      <title>1.2.25</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.25</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.25</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>False-positive "hardcoded DB connection string" secret. A .env.example-style placeholder like postgresql://USER:PASSWORD@HOST was flagged as a real secret (in the working tree and git history) because the placeholder filter was never applied to that detector at all. Now checks the actual matched username/password against common placeholder field-names — a real credential in the same shape is still caught.</description>
     </item>
 <!-- items:end -->
   </channel>
