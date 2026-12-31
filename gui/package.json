@@ -1,7 +1,7 @@
 {
   "name": "argus-gui",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "description": "Argus desktop GUI — your app cut open, layer by layer.",
   "scripts": {
