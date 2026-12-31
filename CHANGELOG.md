@@ -5,6 +5,31 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus now reads your Supabase and Firebase access rules and tells you who can
+reach your data. It only reads your project's files: it never connects to your
+database or uses a key it finds.
+
+### Added
+- **Supabase**: replays your SQL migrations in order and checks where each table
+  ends up. It reports tables with row level security off, policies that let
+  anyone (or anyone who signs up) read personal data or change rows, policies
+  that trust `user_metadata`, which users can edit themselves, storage policies
+  that only check the bucket, views that skip row security, and `security
+  definer` functions without a fixed search path. Most fixes come as SQL you can
+  paste.
+- **Firebase**: checks Firestore, Storage and Realtime Database rules for data
+  open to everyone or to any signed-in user, including test mode and the date
+  it runs out.
+- **The Supabase service key in the browser**: flags it when a public variable
+  such as `NEXT_PUBLIC_…SERVICE_ROLE…` would put it in your web page.
+
+### Fixed
+- Supabase's public `anon` key is no longer reported as a leaked secret, since
+  it's meant to be in your page. A leaked `service_role` key is now critical
+  instead of medium.
+- `"env(NAME)"` in Supabase's `config.toml` is no longer reported as a hardcoded
+  secret. It only names an environment variable.
+
 ## [1.4.0] — 2026-12-31
 
 A new desktop app and website, built around one picture: your project as a
