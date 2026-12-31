@@ -90,7 +90,7 @@
   <div class="t">
     <svg class="gl" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 3.1A10 10 0 0 0 3.3 8.1H20.7A10 10 0 0 0 12 3.1Z"/><path class="f" d="M3.3 10.7A10 10 0 0 0 2 15.7H22A10 10 0 0 0 20.7 10.7Z"/><path d="M2 18.3A10 10 0 0 0 3.3 23.3H20.7A10 10 0 0 0 22 18.3Z"/><path d="M3.3 25.9A10 10 0 0 0 12 30.9H12A10 10 0 0 0 20.7 25.9Z"/></svg>
     <h2>Source code</h2>
-    <p class="ld">Unsafe patterns and leaked secrets, including the ones still sitting in your git history. When an attack gets in, Argus follows it down to the line that let it through.</p>
+    <p class="ld">Unsafe patterns and leaked secrets, including the ones still sitting in your git history. It also reads your Supabase and Firebase rules to see who can reach your data. When an attack gets in, Argus follows it down to the line that let it through.</p>
   </div>
 </section>
 <section class="s lay" data-look="layer">
@@ -155,12 +155,12 @@
 <section class="s misses" data-look="misses">
   <div class="w">
     <h2>We publish what it misses.</h2>
-    <p class="ld">Every release attacks four apps that are broken on purpose, and one that isn’t. This is v1.3.0, counted against each app’s known holes.</p>
+    <p class="ld">Every release attacks four apps that are broken on purpose, and one that isn’t. This is v1.4.0, counted against each app’s known holes.</p>
     <dl>
       <dt>14 of 14</dt><dd>Argus’s own demo app</dd>
       <dt>6 of 6</dt><dd>DVWA</dd>
       <dt>3 of 7</dt><dd>OWASP Juice Shop <span>Missed cross-site scripting, other people’s baskets, weak tokens and an open API schema.</span></dd>
-      <dt>2 of 5</dt><dd>VAmPI <span>Missed other people’s data, SQL injection in an API parameter and weak tokens.</span></dd>
+      <dt>3 of 5</dt><dd>VAmPI <span>Missed other people’s data and weak tokens.</span></dd>
       <dt>0</dt><dd>False alarms on a clean app</dd>
     </dl>
     <p><a href="https://github.com/Sarthak-47/ARGUS/actions/workflows/benchmark.yml">See every run</a></p>
