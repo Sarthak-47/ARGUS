@@ -85,6 +85,8 @@ export interface Report {
   findings: Finding[];
   agents: AgentRun[];
   provider: string | null;
+  /** About what a paid model cost, in dollars. */
+  aiCost: number | null;
   finishedAt: number | null;
   seconds: number;
   /** Steps that failed or were skipped. A report with any is partial. */
@@ -109,7 +111,7 @@ export interface EngineReport {
   target: string; phase: string; risk_score: number; risk_band: string; findings: EngineFinding[];
   layers?: { id: string; name: string; count: number; unit: string; reached?: boolean }[];
   agents?: { agent: string; status: string; requests: number; findings: number; seconds: number; notes?: string[] }[];
-  llm_provider?: string | null; started_at?: number | null; finished_at?: number | null; errors?: string[];
+  llm_provider?: string | null; ai_cost?: { usd: number } | null; started_at?: number | null; finished_at?: number | null; errors?: string[];
 }
 
 const AGENT_OF: Record<string, string> = {
@@ -200,7 +202,7 @@ export function mapReport(j: EngineReport): Report {
     target: j.target, name: shortTarget(j.target), phase: j.phase === "attack" || j.phase === "audit" ? j.phase : "scan",
     risk: j.risk_score ?? 0, band: (j.risk_band ?? "").toLowerCase(), layers, findings,
     agents: (j.agents ?? []).map((a) => mapAgent(a.agent, a)),
-    provider: j.llm_provider ?? null, finishedAt: j.finished_at ?? null,
+    provider: j.llm_provider ?? null, aiCost: j.ai_cost?.usd ?? null, finishedAt: j.finished_at ?? null,
     seconds: j.started_at && j.finished_at ? Math.max(0, j.finished_at - j.started_at) : 0,
     errors: (j.errors ?? []).filter((e) => typeof e === "string" && e.trim() !== ""),
   };
@@ -225,6 +227,9 @@ function plainNote(note: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
 
+/** "$2", "$0.50" or, for amounts under a cent, "under $0.01". */
+export const dollars = (n: number): string => (n > 0 && n < 0.01 ? "under $0.01" : `$${Number.isInteger(n) ? n : n.toFixed(2)}`);
+
 export interface HistoryEntry { target: string; phase: string; finishedAt: number | null; risk: number; band: string }
 export const mapHistory = (j: { target: string; phase: string; finished_at: number | null; risk_score: number; risk_band: string }[]): HistoryEntry[] =>
   j.map((e) => ({ target: e.target, phase: e.phase, finishedAt: e.finished_at, risk: e.risk_score, band: e.risk_band }));
@@ -237,6 +242,8 @@ export const isNew = (f: Finding, c: Comparison | null): boolean =>
 
 export interface Status {
   resolved_provider: string | null; preferred_provider: string; model: string | null; available: boolean;
+  /** The most a paid model may cost per run, in dollars. null is no limit; missing on an older engine. */
+  ai_limit?: number | null;
   gpu: { vendor: string; name: string; vram_gb: number; detected: boolean };
   recommended_model: string | null; local_models: string[];
   scan_defaults: { depth: string }; report_defaults: { output_dir: string; format: string };

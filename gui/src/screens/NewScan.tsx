@@ -4,7 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Seg, useWidth, word } from "../parts";
 import { attackSubject, useStore } from "../store";
-import { AGENTS, DEPTHS, LAYER_WORK, ROLE, shortAgent } from "../data";
+import { AGENTS, DEPTHS, LAYER_WORK, PROVIDERS, ROLE, shortAgent } from "../data";
+import { dollars } from "../adapter";
 import { getStage } from "../scene/stage";
 
 const LAYERS = ["app", ...LAYER_WORK.map((l) => l[0])];
@@ -49,6 +50,9 @@ export function NewScan() {
 
   useEffect(() => { getStage().core.AG.value = peek ? AGENTS.indexOf(peek) : -1; getStage().wake(); }, [peek]);
 
+  /* what a paid model may cost is said before the scan starts */
+  const who = s.status?.resolved_provider, cap = s.status?.ai_limit;
+  const paid = !who || who === "local" || cap === undefined ? "" : ` ${PROVIDERS.find((p) => p.id === who)?.name ?? who} may cost ${cap === null ? "any amount: no limit is set" : `up to ${dollars(cap)}`}.`;
   const trouble = !s.desktop ? "Scans run in the desktop app. This is the interface on its own."
     : s.engine === "missing" ? "Argus can’t find its engine. Set its path under Settings, This computer." : s.runError;
   return (
@@ -67,7 +71,7 @@ export function NewScan() {
         {reads && <>
           <span className="fl">How closely to read</span>
           <Seg label="How closely to read" value={s.depth} options={DEPTHS.map((d) => ({ id: d.id, name: d.name }))} onPick={(depth) => s.set({ depth })} />
-          <p className="nt">{DEPTHS.find((d) => d.id === s.depth)!.note}</p>
+          <p className="nt">{DEPTHS.find((d) => d.id === s.depth)!.note}{s.depth !== "quick" && paid}</p>
         </>}
         {attacks && (
           <button className="ck" role="checkbox" aria-checked={ok} disabled={!subject} onClick={() => setAllowed(ok ? null : subject)}>

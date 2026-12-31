@@ -719,6 +719,23 @@ async fn set_local_model(name: String) -> Result<(), String> {
   .map_err(|e| format!("background task panicked: {e}"))?
 }
 
+/// Persists the most a paid AI model may cost per run, in dollars or "none",
+/// via `argus config --ai-limit <amount>`.
+#[tauri::command]
+async fn set_ai_limit(amount: String) -> Result<(), String> {
+  off_thread(move || {
+    let output = argus_command()?
+      .args(["config", &format!("--ai-limit={amount}")])
+      .output()
+      .map_err(|e| format!("failed to launch argus: {e}"))?;
+    if !output.status.success() {
+      return Err(cli_failure(&output));
+    }
+    Ok(())
+  })
+  .await
+}
+
 /// Persists an API key for a cloud provider via `argus config --provider
 /// <name> --key <key>`.
 #[tauri::command]
@@ -924,7 +941,7 @@ pub fn run() {
   tauri::Builder::default()
     .invoke_handler(tauri::generate_handler![
       run_audit, cancel_audit, check_argus_available, read_source_snippet, read_scan_history,
-      read_scan_comparison, read_status, set_provider, set_local_model, save_provider_key,
+      read_scan_comparison, read_status, set_provider, set_local_model, set_ai_limit, save_provider_key,
       suppress_finding, get_argus_path, set_argus_path, clear_argus_path, export_report,
       read_last_report, write_patch, apply_patch, undo_patch
     ])

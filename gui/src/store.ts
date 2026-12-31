@@ -105,6 +105,7 @@ interface State {
   setProvider: (id: string) => Promise<void>;
   setModel: (name: string) => Promise<void>;
   saveKey: (provider: string, key: string) => Promise<boolean>;
+  setAiLimit: (dollars: number | null) => Promise<void>;
   setDefaultDepth: (d: Depth) => void;
   setCliPath: (path: string) => Promise<boolean>;
   clearCliPath: () => Promise<void>;
@@ -277,6 +278,12 @@ export const useStore = create<State>((set, get) => ({
     if (!isTauri()) return;
     set({ settingsError: null, statusBusy: true });
     try { await invoke("set_local_model", { name }); await get().loadStatus(); } catch (e) { set({ settingsError: lines(e), statusBusy: false }); }
+  },
+  setAiLimit: async (dollars) => {
+    if (!isTauri()) return;
+    set({ settingsError: null, statusBusy: true });
+    try { await invoke("set_ai_limit", { amount: dollars === null ? "none" : String(dollars) }); await get().loadStatus(); }
+    catch (e) { set({ settingsError: lines(e), statusBusy: false }); }
   },
   saveKey: async (provider, key) => {
     if (!isTauri() || !key.trim()) return false;
