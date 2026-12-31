@@ -128,7 +128,7 @@ argus fix . --apply --pr    <i># and open a GitHub pull request</i></code></pre>
 <p>Stops a secret or an obvious hole before it reaches git. It uses no model and no network, so it’s quick. Add this to <code>.pre-commit-config.yaml</code>, then run <code>pre-commit install</code>.</p>
 <pre><code>repos:
   - repo: https://github.com/Sarthak-47/ARGUS
-    rev: v1.9.0
+    rev: v1.10.0
     hooks:
       - id: argus          <i># blocks on high and above; argus-strict also blocks medium</i></code></pre>
 <p>Without pre-commit, <code>argus precommit</code> checks the files you have staged.</p>

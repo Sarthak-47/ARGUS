@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.10.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.10.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.10.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Paid AI models have a spending limit, and Argus says what it is before it starts.</description>
+    </item>
+    <item>
       <title>1.9.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.9.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.9.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.25</guid>
       <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
       <description>False-positive "hardcoded DB connection string" secret. A .env.example-style placeholder like postgresql://USER:PASSWORD@HOST was flagged as a real secret (in the working tree and git history) because the placeholder filter was never applied to that detector at all. Now checks the actual matched username/password against common placeholder field-names — a real credential in the same shape is still caught.</description>
-    </item>
-    <item>
-      <title>1.2.24</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.24</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.24</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>Smoother, crisper desktop UI. Every interactive element now eases its hover/active state over a uniform 140ms instead of snapping, action buttons give a subtle press-down on click, and navigating between screens glides with a quick fade-and-rise instead of a hard cut. Purely interaction polish — the theme is unchanged, and reduced-motion is respected.</description>
     </item>
 <!-- items:end -->
   </channel>
