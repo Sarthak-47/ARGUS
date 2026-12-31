@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-31
+
 Argus reads for more kinds of holes, cries wolf less, and its benchmark asks
 fairer questions, including on an app it was never tuned for.
 
