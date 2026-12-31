@@ -13,6 +13,12 @@ Argus now tries a fix before you save it, and tells you whether it works.
   or **Not proven**. It works in the app and in `argus fix`. The copy is deleted
   afterwards, and none of your code is run. A hole that an attack found stays
   "Not proven" until you attack the running app again.
+### Changed
+- **Suspicions have their own group.** What Argus saw signs of but couldn't
+  prove is now listed under **Worth checking**, below the known problems, in the
+  app, the terminal and the web and Markdown reports. They're counted
+  separately, never hidden, and still count towards the risk score. "Fix first"
+  only lists known problems. In JSON, each finding has `worth_checking`.
 
 ## [1.6.0] — 2026-12-31
 
