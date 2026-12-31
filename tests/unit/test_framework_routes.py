@@ -132,6 +132,32 @@ def test_django_class_from_an_unknown_package_is_left_out(tmp_path):
     assert scan(tmp_path, {"notes/__init__.py": "", "notes/models.py": MODELS, "notes/views.py": views, "notes/urls.py": urls}) == []
 
 
+def _address(tmp_path, urls: str, notes: str = "from django.urls import path\nfrom . import views\nurlpatterns = [path('', views.remove)]\n") -> str:
+    """Where Argus thinks the page is that deletes any note, when only the outer address holds the id."""
+    files = {"notes/__init__.py": "", "notes/models.py": MODELS, "notes/views.py": VIEWS, "notes/urls.py": notes, "site/urls.py": urls}
+    return ", ".join(e for k, _, e in scan(tmp_path, files) if k == "no-owner")
+
+
+def test_django_nested_addresses_keep_their_first_part(tmp_path):
+    head, tail = "from django.urls import include, path\n", "urlpatterns = [path('notes/<int:pk>/', include({}))]\n"
+    for i, (more, given) in enumerate([
+            ("from notes import urls as note_urls\n", "note_urls"), ("import notes.urls\n", "notes.urls"), ("import notes\n", "notes.urls"),
+            ("import notes.urls as n\n", "n"), ("from notes.urls import urlpatterns as n\n", "n"), ("from notes import urls\n", "(urls, 'notes')"),
+            ("from notes import views\n", "[path('', views.remove)]"), ("from notes import views\npages = [path('', views.remove)]\n", "pages")]):
+        inline = "views" in more
+        notes = "urlpatterns = []\n" if inline else None
+        got = _address(tmp_path / str(i), head + more + tail.format(given), *([notes] if notes else []))
+        assert got == "POST /notes/<int:pk>/", (more, given)
+
+
+def test_django_lists_in_one_file_keep_their_own_address(tmp_path):
+    urls = ("from django.urls import include, path\nfrom notes import views\n"
+            "one = [path('gone/', views.remove)]\nother = [path('wipe/', views.wipe)]\n"
+            "urlpatterns = [path('a/<int:pk>/', include(one)), path('b/', include([path('c/', include(other))]))]\n")
+    files = {"notes/__init__.py": "", "notes/models.py": MODELS, "notes/views.py": VIEWS, "site/urls.py": urls}
+    assert [(k, e) for k, _, e in scan(tmp_path, files)] == [("no-login", "POST /b/c/wipe/"), ("no-owner", "POST /a/<int:pk>/gone/")]
+
+
 # --------------------------------------------------------------------------- #
 # NestJS
 # --------------------------------------------------------------------------- #
@@ -241,3 +267,42 @@ def test_trpc(tmp_path):
 
 def test_trpc_procedure_from_elsewhere_is_left_out(tmp_path):
     assert scan(tmp_path, {"src/post.ts": "import '@trpc/server';\n" + POSTS}) == []
+
+
+def test_nest_marker_for_the_kind_of_login_is_not_a_permission(tmp_path):
+    marked = CONTROLLER.replace("  @UseGuards(JwtAuthGuard)\n  @Delete(':id')", "  @UseGuards(JwtAuthGuard)\n  @LoginKind('cookie')\n  @Delete(':id')")
+    kind = "import { SetMetadata } from '@nestjs/common';\nexport const LoginKind = (kind: string) => SetMetadata('kind', kind);\n"
+    rights = "import { SetMetadata } from '@nestjs/common';\nexport const LoginKind = (...roles: Role[]) => SetMetadata('roles', roles);\n"
+    both = "export function LoginKind(kind: string) {\n  return applyDecorators(SetMetadata('kind', kind), UseGuards(JwtAuthGuard, TeamGuard));\n}\n"
+
+    def owner(name, code):
+        return [e for k, _, e in scan(tmp_path / name, {**NEST, "src/orders.controller.ts": marked, "src/kind.ts": code}) if k == "no-owner"]
+    assert owner("kind", kind) == ["DELETE /orders/:id"]
+    assert owner("rights", rights) == owner("both", both) == owner("unknown", "") == []
+
+
+def test_trpc_procedure_made_by_a_function(tmp_path):
+    base = """import { initTRPC, TRPCError } from '@trpc/server';
+const t = initTRPC.context<Context>().create();
+export const publicProcedure = t.procedure;
+export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.session?.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
+  return next();
+});
+export const limited = (perMinute: number) => protectedProcedure.use(rateLimit(perMinute));
+export function open(perMinute: number) { return publicProcedure.use(rateLimit(perMinute)); }
+export const allowed = (permission: string) => {
+  return protectedProcedure.use(async ({ ctx, next }) => { await checkPermission(ctx, permission); return next(); });
+};
+"""
+    router = """import { allowed, limited, open } from '../trpc';
+export const orderRouter = router({
+  remove: limited(10).input(z.object({ id: z.string() })).mutation(({ ctx, input }) => ctx.db.order.delete({ where: { id: input.id } })),
+  mine: limited(10).input(z.object({ id: z.string() })).mutation(({ ctx, input }) =>
+    ctx.db.order.delete({ where: { id: input.id, userId: ctx.session.user.id } })),
+  clear: open(10).mutation(({ ctx }) => ctx.db.order.deleteMany()),
+  any: allowed("order.delete").input(z.object({ id: z.string() })).mutation(({ ctx, input }) => ctx.db.order.delete({ where: { id: input.id } })),
+});
+"""
+    assert scan(tmp_path, {"src/trpc.ts": base, "src/routers/order.ts": router}) == [
+        ("no-login", "order.ts", "MUTATION order.clear"), ("no-owner", "order.ts", "MUTATION order.remove")]

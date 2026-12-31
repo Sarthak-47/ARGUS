@@ -776,15 +776,16 @@ CASES.update({c.name: c for c in (
         name="clean_rails_code", description="RealWorld on Rails, code only — counts false alarms",
         kind="read", repo="gothinkster/rails-realworld-example-app",
         commit="a2ae4fff78b3337683cea988c023281dcb5551b9", ground_truth=[]),
-    # Django, NestJS and tRPC. The lists were written and committed before Argus first read them.
+    # Django, NestJS and tRPC. The lists were written and committed before Argus first read them,
+    # with v1.13.0. The gaps that showed up were fixed in v1.14.0 on other projects.
     BenchmarkCase(
-        name="djangoat_code", description="DjanGoat, code only (Django) — never used to tune Argus", kind="read",
+        name="djangoat_code", description="DjanGoat, code only (Django) — first seen by v1.13.0", kind="read",
         repo="Contrast-Security-OSS/DjanGoat", commit="082c88bfefced508ae083b92b459c808f95e905e", ground_truth=DJANGOAT_READ),
     BenchmarkCase(
-        name="brokencrystals_code", description="Broken Crystals, code only (NestJS) — never used to tune Argus", kind="read",
+        name="brokencrystals_code", description="Broken Crystals, code only (NestJS) — first seen by v1.13.0", kind="read",
         repo="BrightSec/brokencrystals", commit="fb70bc57356720c1f475ed14ff1e5d9079cc2bd8", ground_truth=BROKENCRYSTALS_READ),
     BenchmarkCase(
-        name="dokploy_code", description="Dokploy 0.29.8, code only (tRPC, a real app with published reports) — never used to tune Argus",
+        name="dokploy_code", description="Dokploy 0.29.8, code only (tRPC, a real app with published reports) — first seen by v1.13.0",
         kind="read", repo="Dokploy/dokploy", commit="1f4f94042f1d874349c42d8ae7fee51346cd086e", ground_truth=DOKPLOY_READ,
         floor=False),
 )})

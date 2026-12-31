@@ -532,7 +532,7 @@ The attack scores are from v1.9.0, on GitHub's own runners. **Attacked while run
 | `clean_rails_code` (nothing wrong with it) | **0 false alarms** | |
 
 **The login and ownership checks for Django, NestJS and tRPC earned none of those points.** The 13 points come
-from older checks, such as SQL injection. What went wrong:
+from older checks, such as SQL injection. What went wrong on the first scan, with v1.13.0:
 
 - **tRPC:** no practice app exists, so we took a real one, at an older version, with the 20 holes in its public
   security reports about who may do what. Six of them are in procedures Argus never saw, because they are built with
@@ -544,6 +544,11 @@ from older checks, such as SQL injection. What went wrong:
   marker that only picks the kind of login token for a permission check.
 - **Django:** Argus lost the first part of nested addresses, so it didn't see that the page takes someone's id.
   It also doesn't know which pages are only for admins.
+
+v1.14.0 fixes three of these: it reads 137 of those 139 procedures, keeps nested Django addresses whole, and no
+longer takes the login marker for a permission check. **The scores stayed the same**, because what's left is mostly
+harder: telling whether a check is good enough. We learned of the gaps from these three apps, so later scores on them no longer
+count as a first look.
 
 The checks do find real problems in other projects, but don't read their silence as "this app is safe".
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import re
 import warnings
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -56,6 +57,7 @@ class _File:
     names: dict[str, ast.AST] = field(default_factory=dict)            # classes and functions
     imports: dict[str, tuple[str, str]] = field(default_factory=dict)  # local name -> module, name in it
     stars: list[str] = field(default_factory=list)
+    lists: set[str] = field(default_factory=set)                       # lists written out in the file
 
 
 def _last(node: ast.AST) -> str:
@@ -63,6 +65,12 @@ def _last(node: ast.AST) -> str:
     while isinstance(node, (ast.Call, ast.Subscript)):
         node = node.func if isinstance(node, ast.Call) else node.value
     return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
+
+
+def _target(node: ast.AST) -> str:
+    """The name a statement gives a value to: ``api = [...]``, ``api += [...]``."""
+    to = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None) if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else None
+    return to.id if isinstance(to, ast.Name) else ""
 
 
 def _text(node: ast.AST | None) -> str:
@@ -102,6 +110,8 @@ class _Project:
             for node in tree.body:
                 if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                     f.names[node.name] = node
+                elif isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.BinOp, ast.Call)) and _target(node):
+                    f.lists.add(_target(node))
             self.files[rel] = f
 
     @staticmethod
@@ -365,52 +375,70 @@ class _Reader:
                      writes or bool(_WRITES.search(got)))
 
     # ----------------------------------------------------------------------- #
+    def included(self, f: _File, node: ast.AST) -> tuple[str, str] | None:
+        """What ``include(…)`` brings in: a urls file, or one list of addresses in it."""
+        if there := self.project.file(_text(node), f.rel) if _text(node) else None:
+            return there.rel, ""
+        first, _, rest = ast.unparse(node).partition(".")
+        if not rest and first in f.lists:
+            return f.rel, first
+        if first not in f.imports:
+            return None
+        module, real = f.imports[first]
+        # from app import blog; from blog import urls as blog_urls; import blog.urls
+        for path in (".".join(filter(None, (module, real, rest))), f"{first}.{rest}" if rest else ""):
+            if path and (there := self.project.file(path, f.rel)):
+                return there.rel, ""
+        there = self.project.file(module, f.rel) if real and not rest else None
+        return (there.rel, real if real in there.lists else "") if there else None
+
     def read(self) -> list:
         self.routes: list = []
-        pages: dict[str, list[tuple[str, ast.AST]]] = {}  # urls file -> its addresses
-        children: dict[str, list[tuple[str, str]]] = {}   # urls file -> prefix and the urls file under it
-        routers: dict[tuple[str, str], str] = {}
+        # A block is a urls file, or one list of addresses in it: (file, name), "" for all of it.
+        pages: list[tuple[_File, str, str, ast.AST]] = []
+        above: dict[tuple[str, str], tuple[tuple[str, str], str]] = {}  # block -> the block that includes it, and where
+        routers: dict[tuple[str, str], tuple[tuple[str, str], str]] = {}
         sets: list[tuple[_File, str, str, ast.AST]] = []
         for f in self.project.files.values():
-            for node in ast.walk(f.tree):
-                if not isinstance(node, ast.Call):
-                    continue
-                name = _last(node.func)
+            todo = deque((node, _target(node), "") for node in f.tree.body)
+            while todo:
+                node, block, front = todo.popleft()
+                name = _last(node.func) if isinstance(node, ast.Call) else ""
                 if name in ("path", "re_path", "url") and len(node.args) >= 2 and isinstance(node.args[0], ast.Constant):
-                    at, view = _address(_text(node.args[0])), node.args[1]
+                    at, view = front + _address(_text(node.args[0])), node.args[1]
                     if isinstance(view, ast.Call) and _last(view.func) == "include" and view.args:
                         inner = view.args[0].elts[0] if isinstance(view.args[0], ast.Tuple) and view.args[0].elts else view.args[0]
-                        if isinstance(inner, ast.Attribute) and inner.attr == "urls":
-                            routers[f.rel, ast.unparse(inner.value).split(".")[-1]] = at
-                        elif there := self.project.file(_text(inner) or f.imports.get(_last(inner), ("", ""))[0], f.rel):
-                            children.setdefault(f.rel, []).append((at, there.rel))
+                        if isinstance(inner, (ast.List, ast.Tuple)):  # written out right there
+                            todo.extend((n, block, at) for n in inner.elts)
+                        elif there := self.included(f, inner):
+                            if there != (f.rel, block):
+                                above.setdefault(there, ((f.rel, block), at))
+                        elif isinstance(inner, ast.Attribute) and inner.attr == "urls":
+                            routers[f.rel, ast.unparse(inner.value).split(".")[-1]] = (f.rel, block), at
                     else:
-                        pages.setdefault(f.rel, []).append((at, view))
-                elif name == "register" and isinstance(node.func, ast.Attribute) and len(node.args) >= 2 and isinstance(node.args[0], ast.Constant):
+                        pages.append((f, block, at, view))
+                    continue
+                if name == "register" and isinstance(node.func, ast.Attribute) and len(node.args) >= 2 and isinstance(node.args[0], ast.Constant):
                     sets.append((f, ast.unparse(node.func.value).split(".")[-1], _address(_text(node.args[0])), node.args[1]))
-        prefix: dict[str, str] = {}
+                todo.extend((n, block, front) for n in ast.iter_child_nodes(node))
 
-        def down(rel: str, so_far: str, depth: int = 0) -> None:
-            for at, child in children.get(rel, []):
-                if child not in prefix and depth < 6:
-                    prefix[child] = so_far + at
-                    down(child, so_far + at, depth + 1)
+        def prefix(block: tuple[str, str], depth: int = 0) -> str:
+            if depth > 8:
+                return ""
+            if block in above:
+                outer, at = above[block]
+                return prefix(outer, depth + 1) + at
+            return prefix((block[0], ""), depth + 1) if block[1] else ""
 
-        inside = {c for kids in children.values() for _, c in kids}
-        for rel in children:
-            if rel not in inside:
-                down(rel, "")
         seen = set()
-        for rel, entries in pages.items():
-            f = self.project.files[rel]
-            for at, view in entries:
-                self.page(f, _join(prefix.get(rel, "") + at), view, seen)
+        for f, block, at, view in pages:
+            self.page(f, _join(prefix((f.rel, block)) + at), view, seen)
         for f, router, at, view in sets:
             found = self.project.view(f, view)
             if found and isinstance(found[1], ast.ClassDef) and (found[1], "set") not in seen:
                 seen.add((found[1], "set"))
-                front = next((p for (_, name), p in routers.items() if name == router), "")
-                self.cls(*found, _join(f"{prefix.get(f.rel, '')}{front}{at}/"), "", True)
+                block, front = routers.get((f.rel, router)) or next((r for (_, name), r in routers.items() if name == router), ((f.rel, ""), ""))
+                self.cls(*found, _join(f"{prefix(block)}{front}{at}/"), "", True)
         return self.routes
 
     def page(self, f: _File, path: str, view: ast.AST, seen: set) -> None:

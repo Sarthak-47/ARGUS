@@ -129,7 +129,27 @@ class _Classes:
         return "\n".join(out)
 
 
-def _asked(decorators: Decorators) -> tuple[str, bool]:
+def _markers(files: dict[str, str]) -> dict[str, str]:
+    """The project's own decorators and how they're made."""
+    out: dict[str, str] = {}
+    for text in files.values():
+        if re.search(r"\b(?:SetMetadata|applyDecorators|createDecorator)\b", text):
+            for name in re.findall(r"\b(?:const|function)\s+(\w+)", text):
+                code = function(text, name) or ""
+                if re.search(r"\b(?:SetMetadata|applyDecorators|createDecorator)\b", code):
+                    out.setdefault(name, code)
+    return out
+
+
+def _login_only(code: str, args: str) -> bool:
+    """A decorator that says how to log in, such as which kind of token, and nothing about rights."""
+    if _RIGHTS.search(code) or _RIGHTS.search(args):
+        return False
+    return not any(_ROLE in _asked([("UseGuards", code[m.end() + 1:balanced(code, m.end()) - 1])], {})[0]
+                   for m in re.finditer(r"\bUseGuards\s*(?=\()", code))
+
+
+def _asked(decorators: Decorators, markers: dict[str, str]) -> tuple[str, bool]:
     """(what these decorators check, whether they open the route to everyone)"""
     said, is_open = "", False
     for name, args in decorators:
@@ -144,7 +164,7 @@ def _asked(decorators: Decorators) -> tuple[str, bool]:
         elif _RIGHTS.search(name):
             said += _ROLE
         elif re.match(r"(?i)auth|require|login|jwt|protect", name):
-            said += _ROLE if args.strip() else _LOGIN
+            said += _ROLE if args.strip() and not (name in markers and _login_only(markers[name], args)) else _LOGIN
     return said, is_open
 
 
@@ -169,7 +189,7 @@ def nest(files: dict[str, str], route: Callable) -> tuple[list, bool]:
     if not any("@nestjs/" in t for t in files.values()):
         return [], False
     classes, routes, covered = _Classes(files), [], _middleware({r: t for r, t in files.items() if "forRoutes" in t})
-    whole = False
+    whole, markers = False, _markers(files)
     for text in files.values():
         for name in re.findall(r"APP_GUARD\s*,\s*use(?:Class|Existing)\s*:\s*(\w+)|useGlobalGuards\s*\(\s*new\s+(\w+)", text):
             whole |= bool(_PLAIN_GUARD.match("".join(name)) and not _NOT_LOGIN.search("".join(name)))
@@ -185,7 +205,7 @@ def nest(files: dict[str, str], route: Callable) -> tuple[list, bool]:
             if at is None:
                 continue
             base = _string(at) or next(iter(re.findall(r"path\s*:\s*['\"`]([^'\"`]*)", at)), "")
-            class_said, class_open = _asked(above)
+            class_said, class_open = _asked(above, markers)
             methods, given = classes(m.group(1))
             if classes.at.get(m.group(1)) != (rel, m.end() - 1):
                 continue  # another class has this name
@@ -193,7 +213,7 @@ def nest(files: dict[str, str], route: Callable) -> tuple[list, bool]:
                 hit = next(((d, a) for d, a in decorators if d in ("Get", "Post", "Put", "Patch", "Delete", "All")), None)
                 if hit is None:
                     continue
-                said, is_open = _asked(decorators)
+                said, is_open = _asked(decorators, markers)
                 verb, path = "POST" if hit[0] == "All" else hit[0].upper(), _join(base, _string(hit[1]))
                 body = classes.follow(code, given, methods)
                 for p in arguments(f"({params})", 0):
@@ -220,9 +240,13 @@ def _covers(pattern: str, path: str) -> bool:
 # --------------------------------------------------------------------------- #
 _PROCEDURE = re.compile(r"\b(\w+)\s*(?::|=)\s*((?:\w+\.)?\w*[pP]rocedure)\b(?=\s*\.)")
 _BUILDER = re.compile(r"\b(?:const|let)\s+(\w*[pP]rocedure\w*)\s*(?::[^=\n]+)?=\s*")
+# const withRole = (role: Role) => protectedProcedure.use(…): a function that makes a procedure
+_MAKER = re.compile(r"\b(?:(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:<[^>()]*>\s*)?|function\s+(\w+)\s*(?:<[^>()]*>)?\s*)(?=\()")
+_MADE = re.compile(r"\b(\w+)\s*(?::|=)\s*(?:\w+\.)?(\w+)\s*(?=\()")
 _ROUTER = re.compile(r"\b(\w+)\s*(?::[^=\n{]+)?(?:=|:)\s*(?:[\w.]*[rR]outer\w*\s*\(\s*)?(?=\{)")
 _CHECKS = re.compile(r"UNAUTHORIZED|FORBIDDEN|\bsession\b|\.user\b|userId|(?i:auth(?!or(?!iz)))")
 _NARROWER = re.compile(r"(?i)admin|role|permission|owner|member|org|team|workspace|tenant|project|scope|service|internal|api_?key")
+_GRANTS = re.compile(r"(?i)\badmin|role|permission|isowner|ismember")
 
 
 def trpc(project: Project, route: Callable) -> list:
@@ -230,6 +254,14 @@ def trpc(project: Project, route: Callable) -> list:
     if not any("@trpc/server" in t for t in project.files.values()):
         return []
     built: dict[str, tuple[str, str]] = {}
+    makers: set[str] = set()
+    for rel, text in files.items():
+        for name, code in _makers(text):
+            makers.add(name)
+            built.setdefault(name, (rel, code))
+    if makers:  # a router that only uses those never says "procedure"
+        used_there = re.compile(rf"\b(?:{'|'.join(map(re.escape, makers))})\s*\(")
+        files |= {r: t for r, t in project.files.items() if used_there.search(t)}
     for rel, text in files.items():
         for m in _BUILDER.finditer(text):
             code = _chain(text, m.end())
@@ -252,8 +284,8 @@ def trpc(project: Project, route: Callable) -> list:
                 used += f" {arg} {source or ''}"
         optional = re.search(r"(?i)maybe|optional|public|open|anon", name)
         if not optional and (_CHECKS.search(used) or re.search(r"(?i)auth|protect|private|logged|user", name)):
-            said += _ROLE if _NARROWER.search(name) or re.search(r"(?i)\badmin|role|permission|isowner|ismember", used) else _LOGIN
-        elif not optional and used and _NARROWER.search(name):
+            said += _ROLE if _NARROWER.search(name) or _GRANTS.search(used) else _LOGIN
+        elif not optional and used and (_NARROWER.search(name) or _GRANTS.search(used)):
             said += _ROLE
         return said
 
@@ -261,11 +293,18 @@ def trpc(project: Project, route: Callable) -> list:
     for rel, text in files.items():
         spans = [(m.end(), balanced(text, m.end()), m.group(1)) for m in _ROUTER.finditer(text)]
         imports: dict[str, str] | None = None
-        for m in _PROCEDURE.finditer(text):
-            guards = asks(m.group(2).split(".")[-1])
+        starts = [(m, m.group(2).split(".")[-1], "", m.end()) for m in _PROCEDURE.finditer(text)]
+        for m in _MADE.finditer(text) if makers else ():
+            if m.group(2) in makers:
+                end = balanced(text, m.end())
+                starts.append((m, m.group(2), text[m.end():end], end))
+        for m, base, given, start in starts:
+            guards = asks(base)
             if guards is None:
                 continue
-            chain = _chain(text, m.end())
+            if _RIGHTS.search(given):  # protectedProcedure({ role: "admin" })
+                guards += _ROLE
+            chain = _chain(text, start)
             calls: dict[str, list[str]] = {}
             pos = 0
             while call := re.compile(r"\s*\.\s*(\w+)\s*(?=\()").match(chain, pos):
@@ -295,6 +334,23 @@ def trpc(project: Project, route: Callable) -> list:
             routes.append(_make(route, kind.upper(), ".".join([*(i for i in inside if i.lower() not in ("app", "_app")), name]), rel,
                                 text.count("\n", 0, m.start()) + 1, guards, body, by_id))
     return routes
+
+
+def _makers(text: str) -> Iterator[tuple[str, str]]:
+    """The functions in this file that make a procedure, and the procedure each one gives back."""
+    for m in _MAKER.finditer(text):
+        after = balanced(text, m.end())
+        body = re.compile(r"\s*(?::[^=;{]+)?=>\s*" if m.group(1) else r"\s*(?::[^{;]+)?(?=\{)").match(text, after)
+        if not body:
+            continue
+        at = body.end()
+        starts = [at + r.end() for r in re.finditer(r"\breturn\s+", text[at:balanced(text, at)])] if text[at:at + 1] == "{" else [at]
+        for start in starts:
+            if re.compile(r"\(?\s*(?:\w+\.)*\w*[pP]rocedure\w*\b").match(text, start):
+                code = _chain(text, start)
+                if not re.search(r"\.\s*(?:mutation|query|subscription)\s*\(", code):
+                    yield m.group(1) or m.group(2), code
+                    break
 
 
 def _chain(text: str, start: int) -> str:

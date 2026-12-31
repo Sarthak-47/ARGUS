@@ -5,7 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
-The benchmark now also covers Django, NestJS and tRPC, and the scores are low.
+Argus reads more of your Django and tRPC addresses, and the benchmark now covers
+Django, NestJS and tRPC. The scores are low, and we show them.
 
 ### Added
 - **Three new benchmark apps Argus had never seen:** DjanGoat (Django), Broken
@@ -21,6 +22,18 @@ The benchmark now also covers Django, NestJS and tRPC, and the scores are low.
   about a different one can't earn the point.
 - `--min-detection-rate` leaves out a benchmark app where Argus finds nothing yet.
   The report still shows its score.
+
+### Fixed
+- **tRPC procedures made by a function,** such as `withPermission("server", "delete")`,
+  were never read. Now they are, with what the function checks. In one app that
+  is 226 addresses instead of 66. It also ends a mistake where such a procedure
+  could be taken for one that anyone may call.
+- **Nested Django addresses keep their first part,** also when the urls are
+  imported under another name or listed in the same file.
+- **NestJS markers that only say how to log in,** such as which kind of token, no
+  longer count as a permission check.
+- The benchmark scores stay the same after these fixes. Telling whether a check is
+  good enough is still the hard part.
 
 ## [1.13.0] — 2026-12-31
 
