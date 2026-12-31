@@ -5,6 +5,23 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+The benchmark now also covers Django, NestJS and tRPC, and the scores are low.
+
+### Added
+- **Three new benchmark apps Argus had never seen:** DjanGoat (Django), Broken
+  Crystals (NestJS) and Dokploy 0.29.8 (tRPC). The lists of known holes were
+  written and saved before the first scan.
+- **The scores:** 5 of 12, 8 of 48 and 0 of 20. None of the points come from the
+  login and ownership checks added in 1.13.0. The README says what they missed.
+- There is no practice app for tRPC, so Dokploy is a real app at an older version,
+  scored against its own published security reports.
+
+### Changed
+- A benchmark question can name the exact address or procedure, so a finding
+  about a different one can't earn the point.
+- `--min-detection-rate` leaves out a benchmark app where Argus finds nothing yet.
+  The report still shows its score.
+
 ## [1.13.0] — 2026-12-31
 
 The login and ownership checks now also read Django, NestJS and tRPC.
