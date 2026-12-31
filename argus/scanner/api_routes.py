@@ -1,7 +1,7 @@
 """API routes that forget to ask who is calling, or whose data it is.
 
 Reads the code of Express, Next.js (route handlers, pages/api and server
-actions), FastAPI and Flask apps, and compares each route with the rest of the
+actions), FastAPI, Flask, Spring, Laravel and Rails apps, and compares each route with the rest of the
 project:
 
 - **No login check**: a route changes data, nothing on its way there looks at
@@ -29,6 +29,7 @@ from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS
 from argus.models import Finding, Severity
+from argus.scanner.route_readers import laravel, rails, spring
 
 MAX_FILE_BYTES = 1_000_000
 _JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
@@ -424,8 +425,25 @@ def _ignores_identity(path: str, body: str) -> bool:
     return not _USES_IDENTITY.search(text) and not any(re.search(rf"\b{re.escape(n)}\b", text) for n in names)
 
 
+# Spring, Laravel and Rails usually go through a service or a record's own methods.
+_SERVER_FILE = (".java", ".php", ".rb")
+_SERVER_WRITES = re.compile(
+    r"\b\w*(?i:service|repository|repo|mapper|dao|manager)\s*\.\s*(?:save|create|update|delete|remove|add|insert|edit|modify|set|change|store)\w*\s*\("
+    r"|\.(?:create|update|delete|save|forceDelete|destroy|insert|updateOrCreate|firstOrCreate|sync|attach|detach)!?\s*\("
+    r"|\.(?:save|create|update|destroy|delete|update_attributes?|update_columns?|destroy_all|update_all|delete_all)!?(?=[\s(]|$)", re.M)
+_SERVER_READS = re.compile(r"\b[A-Z]\w+\.find\w*\b|\b\w*(?i:service|repository|repo|mapper|dao)\s*\.\s*(?:find|get|select|load|query)\w*\s*\(")
+
+
 def _changes_data(route: _Route) -> bool:
-    return route.method != "GET" and bool(_WRITES.search(route.body) and _DATABASE.search(route.body))
+    if route.method == "GET":
+        return False
+    if route.file.endswith(_SERVER_FILE):
+        return bool(_SERVER_WRITES.search(route.body))
+    return bool(_WRITES.search(route.body) and _DATABASE.search(route.body))
+
+
+def _reads_data(route: _Route) -> bool:
+    return bool((_SERVER_READS if route.file.endswith(_SERVER_FILE) else _DATABASE).search(route.body))
 
 
 def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
@@ -462,7 +480,7 @@ def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
                 fix="Check the login before changing anything, the same way your other routes do.",
                 cwe="CWE-306", confidence="medium", metadata={"routes": [r.name for r in group]}))
     no_owner = [r for r in checked if _HAS_ID.search(r.path if r.method != "ACTION" else "")
-                and (_changes_data(r) or (r.method == "GET" and _PRIVATE.search(_subject(r)) and _DATABASE.search(r.body)))
+                and (_changes_data(r) or (r.method == "GET" and _PRIVATE.search(_subject(r)) and _reads_data(r)))
                 and not _ROLE_GUARD.search(r.guards) and not re.search(r"(?i)admin", r.path + r.file)
                 and not _ROW_SECURITY.search(r.body) and not _OPEN_PATH.search(r.path) and _ignores_identity(r.path, r.body)]
     if whole_app:  # the guard may well check more than the login
@@ -514,11 +532,12 @@ def scan_api_routes(root: Path) -> list[Finding]:
     js: dict[str, str] = {}
     routes: dict[str, list[_Route]] = {"js": [], "py": []}
     whole = {"js": False, "py": False}
+    server: dict[str, dict[str, str]] = {ext: {} for ext in _SERVER_FILE}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_DIRS and d.lower() not in _SKIP_DIRS)
         for fn in sorted(filenames):
             low = fn.lower()
-            if not low.endswith((*_JS_EXT, ".py")) or re.search(r"\.(?:test|spec|min|d)\.\w+$|^test_|_test\.py$", low):
+            if not low.endswith((*_JS_EXT, ".py", *_SERVER_FILE)) or re.search(r"\.(?:test|spec|min|d)\.\w+$|^test_|_test\.py$", low):
                 continue
             path = Path(dirpath) / fn
             try:
@@ -528,7 +547,9 @@ def scan_api_routes(root: Path) -> list[Finding]:
             except OSError:
                 continue
             rel = str(path.relative_to(root)).replace("\\", "/")
-            if low.endswith(".py"):
+            if low.endswith(_SERVER_FILE):
+                server[path.suffix.lower()][rel] = text
+            elif low.endswith(".py"):
                 got, guards = _python(rel, text)
                 routes["py"] += got
                 whole["py"] |= guards
@@ -561,4 +582,6 @@ def scan_api_routes(root: Path) -> list[Finding]:
     for r in routes["js"]:
         r.guards = f"{behind.get(r.file, '')} {r.guards}"
         r.guarded |= any(p and r.path.startswith(p) for p in prefixes)
-    return [f for lang in ("js", "py") for f in judge(routes[lang], whole[lang])]
+    for ext, read in ((".java", spring), (".php", laravel), (".rb", rails)):
+        routes[ext], whole[ext] = read(server[ext], _Route)
+    return [f for lang in routes for f in judge(routes[lang], whole[lang])]

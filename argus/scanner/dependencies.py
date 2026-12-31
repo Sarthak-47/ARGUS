@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 from argus.models import Finding, Severity
+from argus.scanner.server_deps import audit_server_packages
 
 _SEV_MAP = {
     "critical": Severity.CRITICAL, "high": Severity.HIGH, "moderate": Severity.MEDIUM,
@@ -136,6 +137,9 @@ def audit_dependencies(root: Path) -> tuple[list[Finding], list[str]]:
         if note:
             notes.append(note)
     annotate_reachability(findings, root)
+    server, server_notes = audit_server_packages(root)  # after: imports don't name PHP, Java or Ruby packages
+    findings += server
+    notes += server_notes
     unreached = sum(1 for f in findings if f.metadata.get("reachable") is False)
     if unreached:
         notes.append(f"reachability: {unreached} vulnerable package(s) not imported "

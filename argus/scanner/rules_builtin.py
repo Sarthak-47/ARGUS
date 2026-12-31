@@ -21,6 +21,8 @@ from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS, LANGUAGE_BY_EXT
 from argus.models import Finding, Severity
+from argus.scanner.follow_input import follow
+from argus.scanner.rules_server import SERVER_RULES, mybatis_raw, open_actuator
 
 # Variable-ish argument: f-strings, concatenation, template literals, % / .format.
 _TAINT = r"""(?:f['"]|['"]\s*\+|\+\s*[A-Za-z_]|`[^`]*\$\{|%\s*[A-Za-z(]|\.format\(|\$\{|\#\{)"""
@@ -351,6 +353,10 @@ RULES: list[dict] = [
         "id": "rb-activerecord-interpolation", "title": "Possible SQL injection (ActiveRecord string interpolation)",
         "severity": Severity.HIGH, "category": "injection", "langs": {"Ruby"},
         "pattern": re.compile(r"\.(?:where|order|having|group|joins|from|lock|find_by_sql|select|pluck|exists\?)\s*\(?\s*\"[^\"]*#\{"),
+        "unless": re.compile(r"\"[^\"]*#\{[^\"]*\"\s*:"),  # where("#{kind}_id": 1) names a column
+        "skip_files": re.compile(r"(?:^|/)db/migrate/"),
+        # follow_input says so for sure when the value comes from a visitor.
+        "unsure": re.compile(""),
         "cwe": "CWE-89",
         "fix": "Use placeholders: where(\"name = ?\", name) or where(name: name).",
     },
@@ -358,6 +364,8 @@ RULES: list[dict] = [
         "id": "php-raw-query-interpolation", "title": "Possible SQL injection (Laravel raw query with variable)",
         "severity": Severity.HIGH, "category": "injection", "langs": {"PHP"},
         "pattern": re.compile(r"(?:DB::(?:raw|select|statement|unprepared|insert|update|delete)|->(?:whereRaw|orWhereRaw|orderByRaw|havingRaw|selectRaw))\s*\(\s*(?:\"[^\"]*\$|['\"][^'\"]*['\"]\s*\.\s*\$)"),
+        "skip_files": re.compile(r"(?:^|/)database/migrations/"),
+        "unsure": re.compile(""),
         "cwe": "CWE-89",
         "fix": "Pass values as bindings: DB::select('... where id = ?', [$id]) or whereRaw('id = ?', [$id]).",
     },
@@ -439,6 +447,8 @@ RULES: list[dict] = [
     },
 ]
 
+RULES += SERVER_RULES
+
 _TEXT_EXT = set(LANGUAGE_BY_EXT)
 MAX_FILE_BYTES = 1_500_000
 # Strip line/block comments cheaply to reduce false positives on commented code.
@@ -456,11 +466,12 @@ def scan_rules(root: Path) -> list[Finding]:
         dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS]
         for fn in filenames:
             ext = Path(fn).suffix.lower()
-            if ext not in _TEXT_EXT:
+            config = ext == ".xml" or bool(_SPRING_SETTINGS.match(fn))
+            if ext not in _TEXT_EXT and not config:
                 continue
             full = Path(dirpath) / fn
             lang = _lang_for(full)
-            if not lang:
+            if not lang and not config:
                 continue
             try:
                 if full.stat().st_size > MAX_FILE_BYTES:
@@ -469,8 +480,31 @@ def scan_rules(root: Path) -> list[Finding]:
             except OSError:
                 continue
             rel = str(full.relative_to(root)).replace("\\", "/")
-            findings.extend(_scan_file(rel, lang, text))
+            findings.extend(_scan_java_settings(rel, text) if config else _scan_file(rel, lang, text))
     return findings
+
+
+_SPRING_SETTINGS = re.compile(r"(?i)application(?:-(?!test|dev|local)\w+)?\.(?:properties|ya?ml)$")
+
+
+def _scan_java_settings(rel: str, text: str) -> list[Finding]:
+    """The files beside the Java code that hold SQL (MyBatis) or settings (Spring)."""
+    if _TEST_FILE.search(rel):
+        return []
+    if not rel.lower().endswith(".xml"):
+        line = open_actuator(text)
+        return [Finding(
+            title="Every Spring management page is on the web", severity=Severity.MEDIUM, category="misconfig",
+            detector="rule:spring-actuator-open", file=rel, line=line, evidence=text.splitlines()[line - 1].strip()[:200],
+            description="Spring's actuator pages can show settings, memory and logs, and all of them are switched on here.",
+            fix="List only the ones you need, usually health and info, and put a login in front of the rest.",
+            cwe="CWE-200", confidence="medium")] if line else []
+    rule = next(r for r in RULES if r["id"] == "java-mybatis-raw")
+    return [Finding(
+        title=rule["title"], severity=rule["severity"], category=rule["category"], detector="rule:java-mybatis-raw",
+        file=rel, line=line, evidence=source[:200], fix=rule["fix"], cwe=rule["cwe"],
+        description="A value is put straight into this SQL. If it can come from a visitor, they can change what the query does.",
+        confidence="medium" if sure else "low") for line, source, sure in mybatis_raw(text)]
 
 
 _TEST_FILE = re.compile(
@@ -576,7 +610,8 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
     # (SQLAlchemy's text() is a common name otherwise).
     is_test = bool(_TEST_FILE.search(rel))  # made-up secrets belong there
     applicable = [r for r in RULES if lang in r["langs"] and not (is_test and r.get("skip_tests"))
-                  and ("file_require" not in r or r["file_require"].search(text))]
+                  and ("file_require" not in r or r["file_require"].search(text))
+                  and ("files" not in r or r["files"].search(rel)) and not ("skip_files" in r and r["skip_files"].search(rel))]
     if not applicable:
         return out
     told: set[str] = set()  # "once" rules that already spoke for this file
@@ -609,12 +644,18 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
                 detector=f"rule:{rule['id']}",
                 file=rel,
                 line=idx,
-                evidence=line[:200],
+                evidence=re.sub(r"(['\"])[^'\"]+\1", r"\1••••••\1", line)[:200] if rule.get("hide") else line[:200],
                 description=rule["title"] + ".",
                 fix=rule["fix"],
                 cwe=rule.get("cwe"),
                 confidence="low" if "unsure" in rule and rule["unsure"].search(line) else "medium",
             ))
+    for f in [] if is_test else follow(rel, lang, text):
+        # Following the value says more than the line did, unless it lost track of it.
+        same = [o for o in out if o.line == f.line and o.cwe == f.cwe]
+        if same and f.confidence == "low":
+            continue
+        out = [o for o in out if o not in same] + [f]
     for line_no, about in _over_the_file(lang, text):
         if is_test:
             break

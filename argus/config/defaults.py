@@ -99,7 +99,8 @@ LANGUAGE_BY_EXT = {
     ".tsx": "TypeScript", ".go": "Go", ".rb": "Ruby", ".php": "PHP", ".java": "Java",
     ".kt": "Kotlin", ".rs": "Rust", ".c": "C", ".cpp": "C++", ".cs": "C#",
     ".swift": "Swift", ".scala": "Scala", ".sh": "Shell", ".sql": "SQL",
-    ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".ejs": "HTML", ".css": "CSS",
+    ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".ejs": "HTML",
+    ".erb": "Ruby", ".jsp": "Java", ".phtml": "PHP", ".css": "CSS",
 }
 
 DEPENDENCY_MANIFESTS = {
@@ -108,7 +109,8 @@ DEPENDENCY_MANIFESTS = {
     "Pipfile": "python", "Pipfile.lock": "python", "poetry.lock": "python",
     "npm-shrinkwrap.json": "node", "go.mod": "go", "go.sum": "go",
     "Gemfile": "ruby", "Gemfile.lock": "ruby", "pom.xml": "java",
-    "build.gradle": "java", "composer.json": "php", "Cargo.toml": "rust",
+    "build.gradle": "java", "build.gradle.kts": "java", "gradle.lockfile": "java", "libs.versions.toml": "java",
+    "composer.json": "php", "composer.lock": "php", "Cargo.toml": "rust",
 }
 
 # Substrings (lowercased path) that flag a file as security-relevant / high-risk.
