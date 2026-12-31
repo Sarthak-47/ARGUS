@@ -5,6 +5,28 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+The login and ownership checks now also read Django, NestJS and tRPC.
+
+### Added
+- **Logins and ownership in Django, NestJS and tRPC.** Argus finds addresses
+  that change data with no login, and ones that open a record without asking
+  whose it is. It only reads the code.
+- Django: functions, classes and REST framework viewsets are followed from the
+  urls files. Decorators, mixins, permission classes, the project's default
+  permissions and login middleware all count. Records that belong to no user
+  are left alone.
+- NestJS: calls are followed from the controller into its services. Guards on
+  a method, a class or the whole app, open-route markers and login middleware
+  all count.
+- tRPC: a procedure is followed back to the one it is built on, to see whether
+  that one checks the login.
+- Code that can't be followed, such as a class from a package Argus doesn't
+  know, is left out rather than guessed at.
+
+### Fixed
+- In Flask and FastAPI, passing the signed-in user straight into a query
+  (`user=current_user`) now counts as checking whose record it is.
+
 ## [1.12.0] — 2026-12-31
 
 Once a hole is closed, Argus can write a test for your project that fails if it
