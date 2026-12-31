@@ -84,10 +84,13 @@ class Project:
 
     def __init__(self, root: Path, files: dict[str, str]):
         self.root, self.files = root, files
+        self._imports: dict[str, dict[str, str]] = {}
 
     def imports(self, rel: str) -> dict[str, str]:
         """Local name -> project file, for relative and @/ or ~/ imports."""
-        out: dict[str, str] = {}
+        if rel in self._imports:
+            return self._imports[rel]
+        out = self._imports[rel] = {}
         for m in re.finditer(
                 r"(?:import\s+([^'\";]+?)\s+from\s+|(?:const|let|var)\s+([^=;]+?)\s*=\s*(?:await\s+import|require)\(\s*)"
                 r"['\"]((?:\.{1,2}|@|~)/[^'\"]*|\.{1,2})['\"]", self.files[rel]):

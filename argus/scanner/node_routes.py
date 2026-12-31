@@ -93,6 +93,7 @@ class _Classes:
 
     def __init__(self, files: dict[str, str]):
         self.files, self.read = files, {}
+        self.params: dict[tuple[str, str], str] = {}
         self.at: dict[str, tuple[str, int]] = {}
         for rel, text in files.items():
             for m in re.finditer(r"\bclass\s+(\w+)[^{;]*\{", text):
@@ -106,10 +107,20 @@ class _Classes:
                 rel, brace = self.at[name]
                 for method, _, params, code, _ in _members(self.files[rel], brace):
                     methods[method] = code
+                    self.params[name, method] = params
                     if method == "constructor":
                         given = self.given(params)
             self.read[name] = methods, given
         return self.read[name]
+
+    def finder(self, name: str) -> Callable:
+        """Looks up what the code of this class calls: this.check(…), this.invoices.remove(…)"""
+        def find(called: str):
+            *owner, method = called.removeprefix("this.").split(".")
+            kind = self(name)[1].get(owner[0], "") if owner else name
+            code = self(kind)[0].get(method) if called.startswith("this.") and kind else None
+            return (f"{method}({self.params[kind, method]}) {code}", self.finder(kind)) if code else None
+        return find
 
     @staticmethod
     def given(params: str) -> dict[str, str]:
@@ -215,14 +226,17 @@ def nest(files: dict[str, str], route: Callable) -> tuple[list, bool]:
                     continue
                 said, is_open = _asked(decorators, markers)
                 verb, path = "POST" if hit[0] == "All" else hit[0].upper(), _join(base, _string(hit[1]))
-                body = classes.follow(code, given, methods)
+                body, sent = classes.follow(code, given, methods), []
                 for p in arguments(f"({params})", 0):
                     who, args, stop = _decorator(p, 0) if p.startswith("@") else ("", "", 0)
+                    if who in ("Param", "Query") and args.strip():
+                        sent += re.findall(r"^\s*(\w+)", p[stop:])
                     if who and who not in _SENT and _WHO.search(who):
                         said += _LOGIN if not args.strip() else ""
                         for word in re.findall(r"\w+", p[stop:].split(":")[0]):
                             body = re.sub(rf"(?<!\.)\b{word}\b", "current_user", body)
                 r = _make(route, verb, path, rel, text.count("\n", 0, pos) + 1, class_said + said, body)
+                r.sent, r.source, r.find = tuple(sent), code, classes.finder(m.group(1))
                 r.guarded = (whole and not (is_open or class_open)) or any(
                     w in ("*", m.group(1)) or ((not v or v == verb) and _covers(w, path)) for w, v in covered)
                 routes.append(r)
@@ -317,6 +331,7 @@ def trpc(project: Project, route: Callable) -> list:
             body = project.handler(rel, calls[kind][-1], imports)
             if body is None:
                 continue
+            source = body
             for name in set(re.findall(r"(?<![\w.])(\w+)\(", body)) & imports.keys():  # the function that does the work
                 body += "\n" + (function(project.files[imports[name]], name) or "")
             for own in calls.get("use", []):
@@ -333,6 +348,7 @@ def trpc(project: Project, route: Callable) -> list:
             name = re.sub(r"(?<=\w)(?:Route|Procedure)$", "", m.group(1))
             routes.append(_make(route, kind.upper(), ".".join([*(i for i in inside if i.lower() not in ("app", "_app")), name]), rel,
                                 text.count("\n", 0, m.start()) + 1, guards, body, by_id))
+            routes[-1].source = source
     return routes
 
 
