@@ -164,3 +164,14 @@ def test_benchmark_clean_target_with_zero_findings_is_not_gated_by_detection_rat
     # be treated as a detection-rate regression.
     result = runner.invoke(app, ["benchmark", "--min-detection-rate", "0.5"])
     assert result.exit_code == 0
+
+
+def test_benchmark_floor_leaves_out_an_app_where_nothing_is_found_yet(monkeypatch):
+    from argus.benchmark import CASES, BenchmarkResult
+
+    assert [name for name, case in CASES.items() if not case.floor] == ["dokploy_code"]
+    none = BenchmarkResult(case="dokploy_code", total_findings=1, ground_truth_count=20)
+    monkeypatch.setattr("argus.benchmark.run_suite", lambda names=None: [none])
+    result = runner.invoke(app, ["benchmark", "--min-detection-rate", "0.05"])
+    assert result.exit_code == 0
+    assert "dokploy_code" in result.stdout and "0/20" in result.stdout.replace(" ", "")

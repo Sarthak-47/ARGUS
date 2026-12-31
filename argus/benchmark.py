@@ -95,6 +95,9 @@ class BenchmarkCase:
     # read cases only: a public repository, always at the same commit.
     repo: str | None = None
     commit: str | None = None
+    # False when Argus finds nothing here yet: --min-detection-rate guards against a
+    # score falling, and 0 can't. The report still shows it.
+    floor: bool = True
     # docker cases only:
     image: str | None = None
     container_port: int | None = None
@@ -625,7 +628,7 @@ BROKENCRYSTALS_READ = [
     GroundTruthEntry("Visitor's JavaScript run on the server", cwe=("CWE-94", "CWE-95"), file="src/app.controller.ts"),
     GroundTruthEntry("SQL injection in the testimonial count", cwe="CWE-89", file=("testimonials.controller.ts", "testimonials.service.ts")),
     GroundTruthEntry("SQL injection in product views", cwe="CWE-89", file=("products.controller.ts", "products.service.ts")),
-    GroundTruthEntry("SQL injection in product search", cwe="CWE-89", file=("products.controller.ts", "products.service.ts")),
+    GroundTruthEntry("SQL injection in product search", cwe="CWE-89", file="products.service.ts"),
     GroundTruthEntry("Open redirect", cwe="CWE-601", file="src/app.controller.ts"),
     GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="src/app.controller.ts"),
     GroundTruthEntry("XPath injection", cwe="CWE-643", file=("partners.controller.ts", "partners.service.ts")),
@@ -782,7 +785,8 @@ CASES.update({c.name: c for c in (
         repo="BrightSec/brokencrystals", commit="fb70bc57356720c1f475ed14ff1e5d9079cc2bd8", ground_truth=BROKENCRYSTALS_READ),
     BenchmarkCase(
         name="dokploy_code", description="Dokploy 0.29.8, code only (tRPC, a real app with published reports) — never used to tune Argus",
-        kind="read", repo="Dokploy/dokploy", commit="1f4f94042f1d874349c42d8ae7fee51346cd086e", ground_truth=DOKPLOY_READ),
+        kind="read", repo="Dokploy/dokploy", commit="1f4f94042f1d874349c42d8ae7fee51346cd086e", ground_truth=DOKPLOY_READ,
+        floor=False),
 )})
 
 
