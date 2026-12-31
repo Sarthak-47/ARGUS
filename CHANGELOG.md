@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-31
+
 The login and ownership checks now also read Django, NestJS and tRPC.
 
 ### Added
