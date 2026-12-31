@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.7.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.7.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.7.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Argus now tries a fix before you save it, and tells you whether it works.</description>
+    </item>
+    <item>
       <title>1.6.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.6.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.6.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.22</guid>
       <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
       <description>Reports no longer show a misleading "closed since" diff across different targets. A live-URL attack could display a previous local code scan's findings (SQL injection, YAML deserialisation, etc. — things a URL attack can't produce) as if they'd been fixed on the current target. The since-last-scan diff now renders only when the previous scan was the same target.</description>
-    </item>
-    <item>
-      <title>1.2.21</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.21</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.21</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>A fresh desktop install now starts with an empty Recent Scans list. Scan history lives in ~/.argus (which survives an uninstall/reinstall), so a reinstalled app used to show the previous install's scans. The app now records each install's moment and shows only scans run after it; a reinstall resets the list, and new scans accumulate from there. The CLI's argus history still shows everything.</description>
     </item>
 <!-- items:end -->
   </channel>
