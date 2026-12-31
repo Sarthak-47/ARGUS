@@ -205,7 +205,7 @@ _ARGUS_DEMO_GROUND_TRUTH = [
     GroundTruthEntry("Reflected XSS (attack-confirmed)", detector_prefix="xsshunter"),
     GroundTruthEntry("SSRF via server-side fetch (attack-confirmed)", detector_prefix="ssrfprober"),
     GroundTruthEntry("SQL injection (attack-confirmed, error-based)", detector_prefix="injector"),
-    GroundTruthEntry("JWT signed with a weak/guessable secret", detector_prefix="authbreaker"),
+    GroundTruthEntry("JWT signed with a weak/guessable secret", detector_prefix="authbreaker:jwt-weak-secret"),
     GroundTruthEntry("Permissive CORS (reflects Origin + credentials)", detector_prefix="headerpoker"),
     GroundTruthEntry("IDOR on /api/orders/<id>", detector_prefix="idorhunter"),
     GroundTruthEntry("Path traversal via /download?file=", detector_prefix="fileattacker"),
@@ -328,7 +328,7 @@ JUICE_SHOP_GROUND_TRUTH = [
     GroundTruthEntry("Reflected, stored or DOM XSS", detector_prefix=("xsshunter", "domxss")),
     GroundTruthEntry("SQL injection in a login/search endpoint", detector_prefix="injector"),
     GroundTruthEntry("IDOR on a user/order/basket resource", detector_prefix="idorhunter"),
-    GroundTruthEntry("JWT/session weakness", detector_prefix="authbreaker"),
+    GroundTruthEntry("JWT/session weakness", detector_prefix="authbreaker:jwt"),
 ]
 
 DVWA_GROUND_TRUTH = [
@@ -336,7 +336,7 @@ DVWA_GROUND_TRUTH = [
     GroundTruthEntry("Reflected/stored XSS", detector_prefix="xsshunter"),
     # Named by weakness: any injection finding used to earn this, a second SQL one included.
     GroundTruthEntry("Command injection", cwe="CWE-78"),
-    GroundTruthEntry("CSRF on a state-changing form", detector_prefix="csrfhunter"),
+    GroundTruthEntry("CSRF on a state-changing form", detector_prefix="csrfhunter:form"),
     GroundTruthEntry("Path/file traversal or inclusion", detector_prefix="fileattacker"),
     GroundTruthEntry("Missing security headers", title_contains="security headers"),
 ]
@@ -347,8 +347,9 @@ VAMPI_GROUND_TRUTH = [
     GroundTruthEntry("BOLA — reading another user's book", detector_prefix=("authztester:bola", "idorhunter"),
                      endpoint_contains="/books/"),
     GroundTruthEntry("Excessive data exposure / missing auth", detector_prefix="dataexposure"),
-    GroundTruthEntry("SQL injection in an API parameter", detector_prefix="injector"),
-    GroundTruthEntry("JWT/auth weakness", detector_prefix="authbreaker"),
+    # Its documented SQL injection is in the user lookup. A finding on another address does not count.
+    GroundTruthEntry("SQL injection in the user lookup", detector_prefix="injector", endpoint_contains="/users/v1/"),
+    GroundTruthEntry("JWT/auth weakness", detector_prefix="authbreaker:jwt"),
     GroundTruthEntry("No rate limiting", title_contains="rate limiting"),
 ]
 
