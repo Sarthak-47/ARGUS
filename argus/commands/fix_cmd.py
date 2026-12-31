@@ -40,4 +40,6 @@ def run_fix_one(finding: str | None, *, apply: bool = False, undo: bool = False,
         out.console.print()
         if done["explanation"]:
             out.info(escape(done["explanation"]))
+        said = done["check"]
+        (out.success if said["state"] == "closes" else out.warn)(f"{said['label']}. {escape(said['text'])}")
         out.info(f"Nothing is saved yet. To save exactly this: argus fix --finding {escape(done['finding'])} --apply")

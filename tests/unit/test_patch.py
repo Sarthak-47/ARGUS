@@ -88,6 +88,23 @@ def test_save_then_undo_restores_every_byte(repo, eol):
     assert (root / "app.py").read_bytes() == want
 
 
+def test_the_answer_says_whether_it_closes_the_hole(repo):
+    root = repo[0] if isinstance(repo, tuple) else repo
+    assert root is not None
+    result = state.load_result()
+    read = Finding(title="SSTI", severity=Severity.HIGH, category="injection", detector="rule:py-ssti-render-string",
+                   file="app.py", line=6)
+    result.findings.append(read)
+    state.save_result(result)
+    good = patch.propose(read.id, Model(GOOD))["check"]
+    assert (good["state"], good["label"]) == ("closes", "Closes the hole")
+    same = {**GOOD, "replacement": "    template = '<h2>' + name\n    return render_template_string(template)"}
+    assert patch.propose(read.id, Model(same))["check"]["state"] == "open"
+    proven = next(f for f in result.findings if f.confirmed)
+    assert patch.propose(proven.id, Model(GOOD))["check"]["label"] == "Not proven"
+    assert patch.save(proven.id)["check"]["state"] == "unproven"
+
+
 def test_save_needs_a_shown_change_for_that_finding(repo):
     _, fid, secret, _ = repo
     with pytest.raises(patch.PatchError, match="Write one first"):
