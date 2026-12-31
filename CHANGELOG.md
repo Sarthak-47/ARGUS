@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-31
+
 Paid AI models have a spending limit, and Argus says what it is before it
 starts.
 

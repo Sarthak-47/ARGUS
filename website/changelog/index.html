@@ -57,6 +57,22 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.10.0">
+  <h2>1.10.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Paid AI models have a spending limit, and Argus says what it is before it starts.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>A limit on what a paid AI model may cost per run</b>, $2 unless you change it. Set it in the app under Settings, below the key, or with <code>argus config --ai-limit 5</code> (<code>none</code> for no limit). It's shown before a scan, and what the model cost is shown after. Argus only sends a request if the most it could cost still fits. When it doesn't, the scan carries on without the AI and the findings stay. Local models are free and have no limit.</li>
+      <li>Costs are estimates from list prices. A model Argus has no price for counts as an expensive one, so the limit stops too early and never too late.</li>
+    </ul>
+    <h3>Changed</h3>
+    <ul>
+      <li>Answers from Gemini and OpenRouter models are capped at 16,000 tokens, as Claude's already were.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.9.0">
   <h2>1.9.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -365,16 +381,6 @@
     <ul>
       <li><b>False-positive "hardcoded DB connection string" secret.</b> A <code>.env.example</code>-style placeholder like <code>postgresql://USER:PASSWORD@HOST</code> was flagged as a real secret (in the working tree <em>and</em> git history) because the placeholder filter was never applied to that detector at all. Now checks the actual matched username/password against common placeholder field-names — a real credential in the same shape is still caught.</li>
       <li><b>Phase 2 (attack) now works for two very common no-Dockerfile cases: plain static sites and basic PHP apps.</b> Previously only Django, Flask, FastAPI, Rails, and Node were auto-sandboxed, so a large share of real-world GitHub repos with no Dockerfile never got attacked at all, even with Docker running. Verified end-to-end (built and ran both generated Dockerfiles for real).</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.24">
-  <h2>1.2.24<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Changed</h3>
-    <ul>
-      <li><b>Smoother, crisper desktop UI.</b> Every interactive element now eases its hover/active state over a uniform 140ms instead of snapping, action buttons give a subtle press-down on click, and navigating between screens glides with a quick fade-and-rise instead of a hard cut. Purely interaction polish — the theme is unchanged, and reduced-motion is respected.</li>
     </ul>
   </div>
 </article>
