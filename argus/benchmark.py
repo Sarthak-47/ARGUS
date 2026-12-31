@@ -480,6 +480,8 @@ VAMPI_READ = [
 # PHP, Java and Ruby. These three were not opened, nor scanned, until the checks
 # for those languages were finished, and the lists below were written before the
 # first scan. As with DVWS-Node: don't write a rule because one is missed here.
+# That scan did show one wrong alarm (Ruby's `.present?` read as the value
+# itself), which was fixed; no score moved.
 
 # The full list in XVWA's README, one page per hole.
 _XVWA = "vulnerabilities/"
@@ -621,6 +623,15 @@ CASES.update({c.name: c for c in (
         name="clean_express_code", description="node-express-boilerplate, code only — counts false alarms",
         kind="read", repo="hagopj13/node-express-boilerplate",
         commit="179ae84efec61b14206d0305d941daed6c6d07f9", ground_truth=[]),
+    # The same for Java and Ruby. These two were at hand while the checks were written.
+    BenchmarkCase(
+        name="clean_spring_code", description="RealWorld on Spring Boot, code only — counts false alarms",
+        kind="read", repo="gothinkster/spring-boot-realworld-example-app",
+        commit="ee17e31aafe733d98c4853c8b9a74d7f2f6c924a", ground_truth=[]),
+    BenchmarkCase(
+        name="clean_rails_code", description="RealWorld on Rails, code only — counts false alarms",
+        kind="read", repo="gothinkster/rails-realworld-example-app",
+        commit="a2ae4fff78b3337683cea988c023281dcb5551b9", ground_truth=[]),
 )})
 
 

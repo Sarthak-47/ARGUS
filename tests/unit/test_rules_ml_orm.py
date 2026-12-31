@@ -40,7 +40,8 @@ def _ids(tmp_path, name, line):
 
 @pytest.mark.parametrize("rule,name,bad,good", CASES)
 def test_rule_fires_on_unsafe_form(tmp_path, rule, name, bad, good):
-    assert f"rule:{rule}" in _ids(tmp_path, name, bad)
+    # A value from the visitor is followed, and then that report takes the rule's place.
+    assert {f"rule:{rule}", "follow:sql"} & _ids(tmp_path, name, bad)
 
 
 @pytest.mark.parametrize("rule,name,bad,good", CASES)

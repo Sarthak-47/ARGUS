@@ -266,7 +266,7 @@ _RUBY = _Lang(
     },
     name=re.compile(r"(?<![\w.:$])@{0,2}[a-z_]\w*(?![\w(?!]|\s*:(?!:))"),
     after_harmless=re.compile(
-        r"(?:\s*\[[^\]]*\]|\.\w+(?=\.))*(?:" + _NUM + r"|\s*=~|\s*\.\s*(?:\w+\?|to_i|to_f|to_d|to_date|to_time|to_sym|size|count|length|id|hash|each\w*)\b)"),
+        r"(?:\s*\[[^\]]*\]|\.\w+(?=\.))*(?:" + _NUM + r"|\s*=~|\s*\.\s*(?:\w+\?|(?:to_i|to_f|to_d|to_date|to_time|to_sym|size|count|length|id|hash|each\w*)\b))"),
     after_clears=[
         (re.compile(r"(?:\s*\[[^\]]*\])*\s*\.shellescape\b"), frozenset({"cmd"})),
     ],

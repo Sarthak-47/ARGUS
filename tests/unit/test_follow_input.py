@@ -167,6 +167,7 @@ def test_ruby_holes(code, kind):
     "system('ping', '-c', '1', 'localhost') if params[:go]",
     "system(\"ping #{params[:ip].shellescape}\")",
     "# eval(params[:code])",
+    "path = request.fullpath.present? ? root_url(url: request.fullpath) : root_url; redirect_to path",
     "User.new(params.require(:user).permit(:name))",
 ])
 def test_ruby_that_is_fine(code):
