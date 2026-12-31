@@ -269,7 +269,7 @@ def _note_ai_cost(result: ScanResult) -> None:
     result.ai_cost = run.to_dict()
     of = "" if run.limit is None else f" of your ${run.limit:.2f} limit"
     out.info(f"The AI model cost about ${run.spent:.2f}{of}.")
-    msg = f"The AI stopped at your spending limit of ${run.limit or 0:.2f}, so it didn't look at everything."
+    msg = f"The AI stopped early: one more answer could have passed your ${run.limit or 0:.2f} limit."
     if run.stopped and msg not in result.errors:
         out.warn(f"{msg} To raise it: argus config --ai-limit 5")
         _stream_event("system", msg, "high")

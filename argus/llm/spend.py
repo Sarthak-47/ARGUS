@@ -59,7 +59,7 @@ class Budget:
         with self._lock:
             if self.limit is not None and self.spent + self._held + most > self.limit:
                 self.stopped = True
-                raise LimitReached(f"the spending limit of ${self.limit:.2f} for this run is reached")
+                raise LimitReached(f"one more answer could pass the spending limit of ${self.limit:.2f} for this run")
             self._held += most
 
     def settle(self, most: float, cost: float) -> None:

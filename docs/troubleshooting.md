@@ -33,7 +33,7 @@ post-login step).
 
 ## LLM / `argus fix`
 
-**"The AI stopped at your spending limit"**
+**"The AI stopped early: one more answer could have passed your limit"**
 A paid model may cost up to $2 per run unless you change it:
 `argus config --ai-limit 5`, or `none` for no limit. In the app it's under
 Settings, below the key. Argus only sends a request if the most it could cost
