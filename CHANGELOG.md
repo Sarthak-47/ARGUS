@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-31
+
 Argus now reads your API routes and points out the ones that forget to ask who is
 calling, or whose record it is. It reads the code only and sends nothing.
 
