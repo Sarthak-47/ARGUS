@@ -115,6 +115,17 @@ def reach_of(finding: Finding) -> str | None:
     return "source" if source_of(finding) else "app"
 
 
+def worth_checking(finding: Finding) -> bool:
+    """A suspicion rather than a known problem: something a person should look at.
+
+    Either an attack that saw a sign of a hole but didn't get in, or a check that
+    says itself it can't be sure. Anything an attack proved is never one.
+    """
+    if finding.confirmed or (finding.metadata or {}).get("proven_by"):
+        return False
+    return finding.confidence == "low" or layer_of(finding) == "app"
+
+
 def survey(root: Path) -> dict[str, int]:
     """How many files of each kind the target has (dependencies are counted by
     package elsewhere, so they come back as a manifest count here)."""

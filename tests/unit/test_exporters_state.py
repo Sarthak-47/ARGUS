@@ -111,10 +111,10 @@ def test_to_html_says_how_far_each_attack_got():
     r.add(Finding(title="Weak hash", severity=Severity.LOW, detector="rule:md5", file="app.py", line=3))
     html = to_html(r)
     assert "One attack reached your source code." in html
-    assert "Two attacks got in, one more is suspected and one problem turned up by reading." in html
+    assert "Two attacks got in, one problem turned up by reading and one more is worth checking." in html
     assert "Got in, through to app.py:88." in html
     assert "Found by SSTIProber" in html
-    assert "1 suspected" in html
+    assert "1 worth checking" in html
 
 
 def test_to_html_empty_result_is_not_called_safe():

@@ -22,7 +22,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
-from argus.layers import layer_of, layers_for, reach_of, source_of
+from argus.layers import layer_of, layers_for, reach_of, source_of, worth_checking
 from argus.models import Finding, ScanResult, Severity
 from argus.report.core_art import core_svg
 
@@ -42,6 +42,9 @@ _TOP_RISK_LIMIT = 5
 _SMALL = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 
+_UNSURE = "Argus saw signs of these but couldn’t prove them, so look before you change anything."
+
+
 def _count(n: int, one: str, many: str | None = None) -> str:
     return f"{_SMALL[n] if n < len(_SMALL) else n} {one if n == 1 else many or one + 's'}"
 
@@ -55,7 +58,7 @@ def _reach_text(f: Finding) -> str:
         return f"Got in, through to {src['file']}{line}."
     if reach == "app":
         return "Got in."
-    return "Suspected." if layer_of(f) == "app" else "Found by reading."
+    return "Not proven." if worth_checking(f) else "Found by reading."
 
 
 def _finder(f: Finding) -> str:
@@ -82,30 +85,36 @@ def _summary(result: ScanResult) -> str:
     if not result.findings:
         return "Nothing turned up in what Argus could check. That isn’t proof there’s nothing there."
     got = sum(1 for f in result.findings if reach_of(f))
-    suspected = sum(1 for f in result.findings if not reach_of(f) and layer_of(f) == "app")
-    read = len(result.findings) - got - suspected
+    check = sum(1 for f in result.findings if worth_checking(f))
+    read = len(result.findings) - got - check
     parts = [text for n, text in (
         (got, f"{_count(got, 'attack')} got in"),
-        (suspected, f"{_count(suspected, 'more is', 'more are') if got else _count(suspected, 'is', 'are')} suspected"),
         (read, f"{_count(read, 'problem')} turned up by reading"),
+        (check, f"{_count(check, 'more is', 'more are') if got or read else _count(check, 'finding is', 'findings are')} worth checking"),
     ) if n]
     said = ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
     return f"{said[0].upper()}{said[1:]}. Risk {result.risk_score} of 100, {result.risk_band.lower()}."
 
 
 def _layer_sections(result: ScanResult, findings: list[Finding]) -> list[dict]:
-    """Findings under the layer they sit in, top down, layers with none included."""
+    """Known problems under the layer they sit in, top down, layers with none
+    included. What still needs a person to look comes after, in its own group."""
     out = []
     for layer in layers_for(result):
-        items = [f for f in findings if layer_of(f) == layer["id"]]
-        got = sum(1 for f in items if reach_of(f))
+        here = [f for f in findings if layer_of(f) == layer["id"]]
+        items = [f for f in here if not worth_checking(f)]
+        unsure = len(here) - len(items)
         if not items:
             how = "Attacks came through here. Nothing else was found." if layer["reached"] else "Nothing found."
         elif layer["id"] == "app":
-            how = ", ".join(t for n, t in ((got, f"{got} got in"), (len(items) - got, f"{len(items) - got} suspected")) if n)
+            how = f"{len(items)} got in"
         else:
             how = f"{len(items)} problem{'s' if len(items) != 1 else ''}"
+        if unsure:
+            how = f"{how}, {unsure} worth checking" if items else f"{unsure} worth checking, further down."
         out.append({"name": layer["name"], "how": how, "findings": items})
+    if check := [f for f in findings if worth_checking(f)]:
+        out.append({"name": "Worth checking", "how": f"{len(check)}. {_UNSURE}", "findings": check})
     return out
 
 
@@ -116,6 +125,10 @@ def _core(result: ScanResult) -> Markup:
     return Markup(core_svg(len(ids) or 1, holes))  # noqa: S704 - built from numbers only
 
 
+def _fix_first(findings: list[Finding]) -> list[Finding]:
+    return [f for f in findings if f.severity.value in ("CRITICAL", "HIGH") and not worth_checking(f)][:_TOP_RISK_LIMIT]
+
+
 def _ctx(result: ScanResult) -> dict:
     sorted_findings = result.sorted_findings()
     # Leads the report before the full findings table — a reader should see
@@ -123,7 +136,8 @@ def _ctx(result: ScanResult) -> dict:
     # every LOW/INFO finding first. Empty when there's nothing CRITICAL/HIGH:
     # a clean-ish scan's risk score already says everything an exec summary
     # needs to, and an empty "Fix first" section would just be noise.
-    top_risks = [f for f in sorted_findings if f.severity.value in ("CRITICAL", "HIGH")][:_TOP_RISK_LIMIT]
+    # Suspicions stay out of it: you check those before you fix them.
+    top_risks = _fix_first(sorted_findings)
     return {
         "result": result,
         "target_name": Path(result.target.rstrip("/\\")).name or result.target,
@@ -345,7 +359,7 @@ def to_markdown(result: ScanResult) -> str:
         a(f"| {s.value} | {counts[s.value]} |")
     a("")
 
-    top_risks = [f for f in result.sorted_findings() if f.severity.value in ("CRITICAL", "HIGH")][:_TOP_RISK_LIMIT]
+    top_risks = _fix_first(result.sorted_findings())
     if top_risks:
         a("## Top Risks\n")
         for f in top_risks:
@@ -361,8 +375,13 @@ def to_markdown(result: ScanResult) -> str:
             a(f"- Frameworks: {', '.join(cm.frameworks)}")
         a("")
 
+    known = [f for f in result.sorted_findings() if not worth_checking(f)]
+    unsure = [f for f in result.sorted_findings() if worth_checking(f)]
     a("## Findings\n")
-    for f in result.sorted_findings():
+    for f in known + unsure:
+        if unsure and f is unsure[0]:
+            a(f"## Worth checking ({len(unsure)})\n")
+            a(f"{_UNSURE}\n")
         a(f"### [{f.severity.value}] {f.title}")
         a(f"- **Location:** `{f.location}`  ")
         a(f"- **Detector:** {f.detector}" + (f" · **CWE:** {f.cwe}" if f.cwe else ""))

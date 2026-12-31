@@ -5,6 +5,15 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Known problems first. What Argus only suspects now sits in a group of its own.
+
+### Changed
+- **Suspicions have their own group.** What Argus saw signs of but couldn't
+  prove is now listed under **Worth checking**, below the known problems, in the
+  app, the terminal and the web and Markdown reports. They're counted
+  separately, never hidden, and still count towards the risk score. "Fix first"
+  only lists known problems. In JSON, each finding has `worth_checking`.
+
 ## [1.7.0] — 2026-12-31
 
 Argus now tries a fix before you save it, and tells you whether it works.

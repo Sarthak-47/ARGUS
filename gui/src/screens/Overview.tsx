@@ -15,15 +15,15 @@ const TOP = 104, BOTTOM = 872, HEAD = 34, ROW = 29, GAP = 18, OPEN = 112;
 const open = (f: Finding) => f.state !== "ignored" && !f.aiDismissed;
 
 function headline(r: Report): { n: number; lines: [string, string, string]; rest: string } {
-  const all = r.findings.filter(open), deep = all.filter((f) => f.reach === "source").length, got = all.filter((f) => f.reach).length, sus = all.filter((f) => f.attack && !f.reach).length, read = all.filter((f) => !f.attack).length;
+  const all = r.findings.filter(open), deep = all.filter((f) => f.reach === "source").length, got = all.filter((f) => f.reach).length, sus = all.filter((f) => f.check).length, read = all.length - got - sus;
   const ran = r.agents.filter((a) => a.requests > 0).length;
   if (r.phase === "scan") {
-    return { n: all.length, lines: [all.length === 1 ? "problem found" : "problems found", "by reading the code.", "Nothing was attacked."], rest: "" };
+    return { n: read, lines: [read === 1 ? "problem found" : "problems found", "by reading the code.", sus ? `${word(sus)} more ${sus === 1 ? "is" : "are"} worth checking.` : "Nothing was attacked."], rest: sus ? "Nothing was attacked." : "" };
   }
-  const suspects = sus ? `${word(sus)} more ${sus === 1 ? "is" : "are"} suspected.` : "None are left in doubt.", files = read ? `Reading the files turned up ${plural(read, "problem")}.` : "";
+  const suspects = sus ? `${word(sus)} more ${sus === 1 ? "is" : "are"} worth checking.` : "None are left in doubt.", files = read ? `Reading the files turned up ${plural(read, "problem")}.` : "";
   if (deep) return { n: deep, lines: [deep === 1 ? "attack reached" : "attacks reached", "your source code.", got > deep ? `${word(got - deep)} more got into the app.` : suspects], rest: [got > deep ? suspects : "", files].filter(Boolean).join(" ") };
   if (got) return { n: got, lines: [got === 1 ? "attack got into" : "attacks got into", "your running app.", suspects], rest: files };
-  return { n: 0, lines: ["attacks got in.", ran ? `${plural(ran, "agent")} tried.` : r.agents.length ? "No agent could try." : "The agents tried.", sus ? `${word(sus)} ${sus === 1 ? "thing is" : "things are"} suspected.` : "Nothing is suspected."], rest: files };
+  return { n: 0, lines: ["attacks got in.", ran ? `${plural(ran, "agent")} tried.` : r.agents.length ? "No agent could try." : "The agents tried.", sus ? `${word(sus)} ${sus === 1 ? "thing is" : "things are"} worth checking.` : "Nothing is left in doubt."], rest: files };
 }
 
 function change(c: Comparison | null, r: Report): string {
@@ -137,10 +137,10 @@ function Scanned({ r }: { r: Report }) {
       </div>
       <svg className="leads" aria-hidden="true">{lead.map((d, k) => <path key={k} d={d} />)}</svg>
       {r.layers.map((l, k) => {
-        const all = r.findings.filter((f) => f.layer === l.id && open(f)), got = all.filter((f) => f.reach).length, x = rows[k];
+        const all = r.findings.filter((f) => f.layer === l.id && open(f)), got = all.filter((f) => f.reach).length, sus = all.filter((f) => f.check).length, known = all.length - got - sus, x = rows[k];
         return (
           <section key={l.id} className="ly" ref={(e) => { lists.current[k] = e; }}>
-            <header><h2>{l.name}</h2><span>{!all.length ? "Nothing found" : got ? `${got} got in${all.length > got ? `, ${all.length - got} suspected` : ""}` : l.id === "app" ? `${all.length} suspected` : plural(all.length, "problem")}</span></header>
+            <header><h2>{l.name}</h2><span>{[got ? `${got} got in` : "", known ? plural(known, "problem") : "", sus ? `${sus} worth checking` : ""].filter(Boolean).join(", ") || "Nothing found"}</span></header>
             {x.shown.map((f) => (
               <div key={f.id}>
                 <button className={`is${f.reach ? " p" : ""}`} aria-pressed={f === visible} onClick={() => select(f.id)} onDoubleClick={() => go("findings")} title={f.title}>

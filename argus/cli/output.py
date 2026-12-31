@@ -130,8 +130,12 @@ def risk_panel(result: ScanResult) -> None:
 
 
 def findings_table(result: ScanResult, limit: int | None = None) -> None:
-    """Tabular listing of findings, worst-first."""
-    findings = result.sorted_findings()
+    """Tabular listing of findings, worst first, with the suspicions in a group below."""
+    from argus.layers import worth_checking
+
+    ranked = result.sorted_findings()
+    known = [f for f in ranked if not worth_checking(f)]
+    findings = known + [f for f in ranked if worth_checking(f)]
     if limit:
         findings = findings[:limit]
     if not findings:
@@ -150,7 +154,10 @@ def findings_table(result: ScanResult, limit: int | None = None) -> None:
     table.add_column("LOCATION", ratio=2, style=QUIET)
     table.add_column("DETECTOR", width=14, style=WARN)
 
-    for f in findings:
+    for i, f in enumerate(findings):
+        if i == len(known):
+            table.add_section()
+            table.add_row("", "", Text(f"Worth checking: {len(ranked) - len(known)} not proven", style=f"bold {ACCENT}"), "", "")
         table.add_row(
             severity_dot(f.severity),
             Text(f.severity.value, style=f.severity.rich_style),

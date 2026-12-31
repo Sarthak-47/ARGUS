@@ -131,13 +131,14 @@ class Finding:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        from argus.layers import layer_of, reach_of
+        from argus.layers import layer_of, reach_of, worth_checking
 
         d["severity"] = self.severity.value
         d["compliance"] = self.compliance
         # Where it sits, and how far a proven attack got (None = only read).
         d["layer"] = layer_of(self)
         d["reach"] = reach_of(self)
+        d["worth_checking"] = worth_checking(self)
         return d
 
 
