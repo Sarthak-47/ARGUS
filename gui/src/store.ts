@@ -44,6 +44,10 @@ export interface Patch { finding: string; file: string; diff: string; before: st
 export type PatchState =
   | { state: "none" } | { state: "writing" } | { state: "ready"; patch: Patch } | { state: "closing"; patch: Patch }
   | { state: "closed"; patch: Patch } | { state: "failed"; message: string };
+/** A test for the project's own suite that fails if a closed hole comes back. */
+export interface ProofTest { finding: string; test: string; text: string; proof: string; run: string; needs: string }
+export type ProofState =
+  | { state: "none" } | { state: "writing" } | { state: "ready" | "saving" | "saved"; test: ProofTest } | { state: "failed"; message: string };
 
 interface State {
   screen: Screen;
@@ -78,6 +82,7 @@ interface State {
   snippet: Snippet | null;
   snippetError: string | null;
   patch: PatchState;
+  proof: ProofState;
 
   /* settings */
   status: Status | null;
@@ -101,6 +106,8 @@ interface State {
   writePatch: (f: Finding) => Promise<void>;
   applyPatch: () => Promise<void>;
   undoPatch: () => Promise<void>;
+  writeTest: () => Promise<void>;
+  saveTest: () => Promise<void>;
   loadStatus: () => Promise<void>;
   setProvider: (id: string) => Promise<void>;
   setModel: (name: string) => Promise<void>;
@@ -135,7 +142,7 @@ export const useStore = create<State>((set, get) => ({
   agents: Object.fromEntries(AGENTS.map((n) => [n, n !== OPTIONAL_AGENT])),
   running: false, stopping: false, live: null, runError: null,
   changeError: null, exported: null,
-  snippet: null, snippetError: null, patch: { state: "none" },
+  snippet: null, snippetError: null, patch: { state: "none" }, proof: { state: "none" },
   status: null, statusBusy: false, settingsError: null, engine: "unknown", cliPath: null,
 
   go: (screen) => {
@@ -190,7 +197,7 @@ export const useStore = create<State>((set, get) => ({
         authorizedHost: mode === "scan" ? undefined : authorized ?? undefined,
       });
       const report = mapReport(JSON.parse(json));
-      set({ report, selected: null, running: false, stopping: false, patch: { state: "none" }, snippet: null });
+      set({ report, selected: null, running: false, stopping: false, patch: { state: "none" }, proof: { state: "none" }, snippet: null });
       // Stay where the user is unless they were watching: then show what came of it.
       if (get().screen === "live") get().go(report.findings.length ? "findings" : "overview");
       invoke<string>("read_scan_history", { limit: 50 }).then((j) => { const h = JSON.parse(j); if (Array.isArray(h)) set({ history: mapHistory(h) }); }).catch(() => {});
@@ -232,7 +239,7 @@ export const useStore = create<State>((set, get) => ({
   loadSnippet: async (f) => {
     const at = codePlace(f), root = get().report?.target;
     set({ snippet: null, snippetError: null });
-    if (get().patch.state !== "none" && patchOf(get().patch)?.finding !== f.id) set({ patch: { state: "none" } });
+    if (get().patch.state !== "none" && patchOf(get().patch)?.finding !== f.id) set({ patch: { state: "none" }, proof: { state: "none" } });
     if (!at || !root) return;
     if (!isTauri()) return set({ snippetError: "Reading files works in the desktop app." });
     if (/^(https?:|git@)/i.test(root)) return set({ snippetError: "This was read from a remote repository, so there is no local file to open." });
@@ -253,14 +260,32 @@ export const useStore = create<State>((set, get) => ({
     const p = get().patch;
     if (p.state !== "ready") return;
     set({ patch: { state: "closing", patch: p.patch } });
-    try { await invoke("apply_patch", { finding: p.patch.finding }); set({ patch: { state: "closed", patch: p.patch } }); }
+    try { await invoke("apply_patch", { finding: p.patch.finding }); set({ patch: { state: "closed", patch: p.patch }, proof: { state: "none" } }); }
     catch (e) { set({ patch: { state: "failed", message: lines(e) } }); }
   },
   undoPatch: async () => {
     const p = get().patch;
     if (p.state !== "closed") return;
-    try { await invoke("undo_patch"); set({ patch: { state: "ready", patch: p.patch } }); }
+    try { await invoke("undo_patch"); set({ patch: { state: "ready", patch: p.patch }, proof: { state: "none" } }); }
     catch (e) { set({ patch: { state: "failed", message: lines(e) } }); }
+  },
+
+  writeTest: async () => {
+    const p = get().patch;
+    if (p.state !== "closed") return;
+    const still = () => { const q = get().patch; return q.state === "closed" && q.patch === p.patch; };
+    set({ proof: { state: "writing" } });
+    try {
+      const test = JSON.parse(await invoke<string>("write_test", { finding: p.patch.finding })) as ProofTest;
+      if (still()) set({ proof: { state: "ready", test } });
+    } catch (e) { if (still()) set({ proof: { state: "failed", message: lines(e) } }); }
+  },
+  saveTest: async () => {
+    const t = get().proof;
+    if (t.state !== "ready") return;
+    set({ proof: { state: "saving", test: t.test } });
+    try { await invoke("save_test", { finding: t.test.finding }); set({ proof: { state: "saved", test: t.test } }); }
+    catch (e) { set({ proof: { state: "failed", message: lines(e) } }); }
   },
 
   loadStatus: async () => {

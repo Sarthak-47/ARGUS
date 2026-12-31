@@ -1,10 +1,11 @@
 // Code: the file is cut open at the line that lets the attack in. The two
 // halves close again once the line is changed. The change is written by the
-// model you chose, checked by the engine, and only saved when you say so.
+// model you chose, checked by the engine, and only saved when you say so. Once
+// it is saved, Argus offers a test that fails if the hole ever comes back.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { coreModel, CopyButton, useWidth } from "../parts";
-import { codePlace, currentFinding, patchOf, useStore, type Patch } from "../store";
+import { codePlace, currentFinding, patchOf, useStore, type Patch, type ProofTest } from "../store";
 import { severityWord, type Finding, type Report } from "../adapter";
 import { getStage } from "../scene/stage";
 import { calm } from "../scene/gl";
@@ -35,7 +36,7 @@ export function Code() {
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 function File({ f, r, all }: { f: Finding; r: Report; all: Finding[] }) {
-  const s = useStore(), w = useWidth(), ex = w - 1440, place = codePlace(f)!, { snippet, patch } = s, change = patchOf(patch);
+  const s = useStore(), w = useWidth(), ex = w - 1440, place = codePlace(f)!, { snippet, patch, proof } = s, change = patchOf(patch);
   const closed = patch.state === "closed", ready = !!s.status?.resolved_provider && s.status.available;
   useEffect(() => { if (s.selected !== f.id) s.select(f.id); void s.loadSnippet(f); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [f.id, r]);
 
@@ -81,7 +82,7 @@ function File({ f, r, all }: { f: Finding; r: Report; all: Finding[] }) {
           {all.length > 1 && <span><button className="lk" onClick={() => step(-1)}>Previous</button>{at + 1} of {all.length}<button className="lk" onClick={() => step(1)}>Next</button></span>}
         </div>
       </div>
-      <div className={`cw${closed ? " fixed" : ""}`}>
+      {closed && (proof.state === "ready" || proof.state === "saving") ? <Test t={proof.test} busy={proof.state === "saving"} /> : <div className={`cw${closed ? " fixed" : ""}`}>
         {snippet && !s.snippetError ? <Rows end refer={top} from={from} lines={above} /> : <div className="cd a blank"><p>{s.snippetError ?? "Opening the file."}</p></div>}
         {closed && change ? <div className="cd mended">{change.after.map((x, i) => <Row key={i} n={change.line + i} text={x} />)}</div> : (
           <div className="gap">
@@ -93,13 +94,35 @@ function File({ f, r, all }: { f: Finding; r: Report; all: Finding[] }) {
         {snippet && !s.snippetError ? <Rows refer={low} from={change && closed ? change.line + change.after.length : cut + removed} lines={below} /> : <div className="cd b blank" />}
         {closed && change && (
           <div className="kept" role="status">
-            <span>Saved to {base(change.file)}. The finding stays open until a new scan agrees.</span>
-            <button className="alt" onClick={() => void s.undoPatch()}>Undo</button>
+            <span>{proof.state === "saved" ? <>Test saved to {proof.test.test}. Run it with <code>{proof.test.run}</code></>
+              : proof.state === "failed" ? `No test this time. ${proof.message}`
+              : `Saved to ${base(change.file)}. The finding stays open until a new scan agrees.`}</span>
+            <button className="alt" disabled={proof.state === "writing"} onClick={() => void s.undoPatch()}>{proof.state === "saved" ? "Undo both" : "Undo"}</button>
+            {change.check?.state !== "open" && (proof.state === "none" || proof.state === "writing") && <button className="alt" disabled={proof.state === "writing"} onClick={() => void s.writeTest()}>{proof.state === "writing" ? "Writing it" : "Add a test"}</button>}
             <button className="go" disabled={s.running} onClick={() => { s.setKind("repo"); s.set({ target: r.target, attack: f.attack, url: f.endpoint.match(/https?:\/\/[^/\s]+/)?.[0] ?? "" }); s.go("scan"); }}>{f.attack ? "Attack again to confirm" : "Scan again to confirm"}</button>
           </div>
         )}
-      </div>
+      </div>}
     </>
+  );
+}
+
+/** The whole test, before anything is saved. The type shrinks a little so a long one still fits, and past that lines wrap. */
+function Test({ t, busy }: { t: ProofTest; busy: boolean }) {
+  const s = useStore(), rows = t.text.trimEnd().split("\n");
+  // 1250 is the pane's width in characters times the type size.
+  const wide = Math.max(11, Math.min(14, 1250 / Math.max(...rows.map((x) => x.length)))), fit = Math.floor(1250 / wide);
+  const high = Math.min(22, 590 / rows.reduce((n, x) => n + Math.max(1, Math.ceil(x.length / fit)), 0));
+  return (
+    <div className="cw tst">
+      <p><b>{t.test}</b><span>{t.proof}</span></p>
+      <div className="cd" style={{ lineHeight: `${high}px`, fontSize: Math.min(wide, high * 0.78) }}>{rows.map((x, i) => <div key={i}><u>{i + 1}</u><span>{x || " "}</span></div>)}</div>
+      <div className="kept">
+        <span>Needs {t.needs}</span>
+        <button className="alt" disabled={busy} onClick={() => useStore.setState({ proof: { state: "none" } })}>Leave it</button>
+        <button className="go" disabled={busy} onClick={() => void s.saveTest()}>Save the test</button>
+      </div>
+    </div>
   );
 }
 

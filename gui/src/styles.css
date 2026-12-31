@@ -313,7 +313,12 @@ p.ln.y span { font-family: var(--text); font-size: 16px; font-weight: 500; max-w
 .vd { font-weight: 700; }
 .vd::after { content: "."; }
 .kept { flex: none; display: flex; align-items: center; gap: 12px; padding-top: 16px; font-weight: 500; }
-.kept span { flex: 1; }
+.kept span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kept button { flex: none; }
+.tst > p { display: flex; flex-direction: column; gap: 2px; padding: 0 0 12px 34px; }
+.tst .cd { border-radius: 34px; padding: 18px 24px 18px 0; }
+.tst .cd div { display: flex; }
+.tst .cd span { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- settings ---- */
 .st2 { position: absolute; left: 36px; width: calc(890px + var(--x) * .55); height: 184px; border-radius: 12px; padding: 20px 40px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 30px; align-items: center; }

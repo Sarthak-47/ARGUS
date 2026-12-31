@@ -842,7 +842,7 @@ async fn suppress_finding(search: String, status: String, reason: String) -> Res
   .map_err(|e| format!("background task panicked: {e}"))?
 }
 
-/// One `argus fix --json` call: its last line is either the change or `{"error": …}`.
+/// One `argus fix --json` call: its last line is the change, the test, or `{"error": …}`.
 fn fix_call(args: &[&str]) -> Result<String, String> {
   let output = argus_command()?
     .arg("fix")
@@ -858,7 +858,7 @@ fn fix_answer(said: &str) -> Option<Result<String, String>> {
   let v: serde_json::Value = serde_json::from_str(line).ok()?;
   match v.get("error").and_then(|e| e.as_str()) {
     Some(reason) => Some(Err(reason.to_string())),
-    None => v.get("diff").map(|_| Ok(line.to_string())),
+    None => v.get("diff").or_else(|| v.get("test")).map(|_| Ok(line.to_string())),
   }
 }
 
@@ -889,6 +889,18 @@ async fn apply_patch(finding: String) -> Result<String, String> {
 #[tauri::command]
 async fn undo_patch() -> Result<String, String> {
   off_thread(|| fix_call(&["--undo"])).await
+}
+
+/// Writes a test that fails if this closed hole comes back. Saves nothing.
+#[tauri::command]
+async fn write_test(finding: String) -> Result<String, String> {
+  off_thread(move || fix_call(&["--finding", finding_id(&finding)?, "--test"])).await
+}
+
+/// Saves the test `write_test` last returned, which the engine keeps itself.
+#[tauri::command]
+async fn save_test(finding: String) -> Result<String, String> {
+  off_thread(move || fix_call(&["--finding", finding_id(&finding)?, "--test", "--apply"])).await
 }
 
 /// Cheap presence check so the GUI can tell the user to `pip install
@@ -943,7 +955,7 @@ pub fn run() {
       run_audit, cancel_audit, check_argus_available, read_source_snippet, read_scan_history,
       read_scan_comparison, read_status, set_provider, set_local_model, set_ai_limit, save_provider_key,
       suppress_finding, get_argus_path, set_argus_path, clear_argus_path, export_report,
-      read_last_report, write_patch, apply_patch, undo_patch
+      read_last_report, write_patch, apply_patch, undo_patch, write_test, save_test
     ])
     .setup(|app| {
       if let Ok(dir) = app.path().resource_dir() {
@@ -992,6 +1004,8 @@ mod tests {
   fn a_fix_answer_is_the_change_or_the_reason() {
     let change = r#"{"finding":"a1","diff":"--- a\n","line":5}"#;
     assert_eq!(fix_answer(&format!("switching model\n{change}\n")), Some(Ok(change.to_string())));
+    let test = r#"{"test":"tests/test_a.py","text":"x"}"#;
+    assert_eq!(fix_answer(test), Some(Ok(test.to_string())));
     assert_eq!(fix_answer(r#"{"error":"No model is set up."}"#), Some(Err("No model is set up.".to_string())));
     assert_eq!(fix_answer("Traceback (most recent call last)"), None);
     assert_eq!(fix_answer(""), None);
