@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-31
+
 Known problems first. What Argus only suspects now sits in a group of its own.
 
 ### Changed
