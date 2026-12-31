@@ -57,6 +57,25 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.13.0">
+  <h2>1.13.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>The login and ownership checks now also read Django, NestJS and tRPC.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>Logins and ownership in Django, NestJS and tRPC.</b> Argus finds addresses that change data with no login, and ones that open a record without asking whose it is. It only reads the code.</li>
+      <li>Django: functions, classes and REST framework viewsets are followed from the urls files. Decorators, mixins, permission classes, the project's default permissions and login middleware all count. Records that belong to no user are left alone.</li>
+      <li>NestJS: calls are followed from the controller into its services. Guards on a method, a class or the whole app, open-route markers and login middleware all count.</li>
+      <li>tRPC: a procedure is followed back to the one it is built on, to see whether that one checks the login.</li>
+      <li>Code that can't be followed, such as a class from a package Argus doesn't know, is left out rather than guessed at.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li>In Flask and FastAPI, passing the signed-in user straight into a query (<code>user=current_user</code>) now counts as checking whose record it is.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.12.0">
   <h2>1.12.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -383,22 +402,6 @@
       <li>GUI: redesigned all three screens (The Watch, Set the Watch, The Register) to the pinned "keeper's watch-ledger" visual world — dotted-leader rows, Bodoni Moda/IBM Plex Mono typography, a single gold accent with grave-red reserved for critical findings, no cards/gradients/glow.</li>
       <li>GUI: the hundred-eyes field on The Watch is a real rotating Fibonacci-sphere canvas (ported from the pinned design reference), sized and positioned correctly regardless of window size; every screen now fits the app window with no page-level scrolling, with only genuinely long lists (agent roster, findings) scrolling in their own bounded lane.</li>
       <li>GUI: raised the desktop window's minimum size (960×640 → 1180×760) to match what the redesigned layout actually needs.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.27">
-  <h2>1.2.27<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Fixed</h3>
-    <p>Found via a rigorous audit (parallel deep-code review + live end-to-end Docker/LLM testing) of everything shipped in 1.2.25/1.2.26:</p>
-    <ul>
-      <li><b>A sandboxed target's port was published to every network interface</b> (0.0.0.0), not just the scanning machine's loopback, for the whole duration of any sandboxed attack.</li>
-      <li><b>A generated sandbox container could leak a real repo's <code>.git</code>/<code>.env</code></b> — the static-site/PHP auto-sandbox cases serve any copied file verbatim. Now excluded from the build context, restored to the exact prior repo state afterward either way.</li>
-      <li><b>The LLM Dockerfile fallback broke on a markdown-fence-wrapped response</b> (common even with strict JSON mode), silently discarding an otherwise-correct answer.</li>
-      <li><b>The DB-connection-string secret fix from 1.2.25 had its own real bug</b>: either side of a credential pair merely looking like a common word (e.g. a username literally being "token") suppressed the <em>entire</em> finding — hiding a genuinely random, real password next to it. Also extended placeholder recognition to <code>${VAR}</code>/<code>{{var}}</code>/<code>%VAR%</code> conventions, and fixed a long-line skip that was discarding the secret scanner's high-confidence regex pass (not just the entropy pass) on minified/bundled files.</li>
-      <li><b>Secrets committed then reverted in git history were never caught</b> for the generic-secret pattern class — the single most common "oops" shape — due to an unexplained exclusion.</li>
-      <li>Several smaller robustness fixes: attack-provider resolution no longer adds a real network delay to plain <code>--url</code> attacks that never need it; capped an unbounded directory walk and file reads in the new stack- detection code against adversarial/oversized repos.</li>
     </ul>
   </div>
 </article>

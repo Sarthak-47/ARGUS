@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.13.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.13.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.13.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>The login and ownership checks now also read Django, NestJS and tRPC.</description>
+    </item>
+    <item>
       <title>1.12.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.12.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.12.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.28</guid>
       <pubDate>Thu, 13 Aug 2026 00:00:00 GMT</pubDate>
       <description>GUI: redesigned all three screens (The Watch, Set the Watch, The Register) to the pinned "keeper's watch-ledger" visual world — dotted-leader rows, Bodoni Moda/IBM Plex Mono typography, a single gold accent with grave-red reserved for critical findings, no cards/gradients/glow.</description>
-    </item>
-    <item>
-      <title>1.2.27</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.27</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.27</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>A sandboxed target's port was published to every network interface (0.0.0.0), not just the scanning machine's loopback, for the whole duration of any sandboxed attack.</description>
     </item>
 <!-- items:end -->
   </channel>
