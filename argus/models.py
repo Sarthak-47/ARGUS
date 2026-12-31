@@ -185,6 +185,8 @@ class ScanResult:
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
     llm_provider: str | None = None
+    # What a paid model cost, or None: {"usd", "limit", "calls", "stopped"} (argus/llm/spend.py).
+    ai_cost: dict | None = None
     errors: list[str] = field(default_factory=list)
     # Package inventory ({"name", "version", "ecosystem"}), collected once at
     # scan time (argus/sbom.py) and persisted here so `argus report --format
@@ -290,6 +292,7 @@ class ScanResult:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "llm_provider": self.llm_provider,
+            "ai_cost": self.ai_cost,
             "errors": self.errors,
             "sbom_components": self.sbom_components,
             "layers": layers_for(self),

@@ -20,6 +20,8 @@ from argus.config.settings import Settings
 class LLMError(RuntimeError):
     """Raised when an LLM call fails in a way the caller should know about."""
 
+    used: tuple[int, int] | None = None  # tokens billed even though it failed
+
 
 # Rate limits (429) and brief overloads (503) are normal on free tiers (Groq's
 # free plan allows a handful of requests a minute), so a cloud call waits as
@@ -55,6 +57,14 @@ class LLMResult:
     text: str
     provider: str
     model: str
+    tokens_in: int | None = None  # as the provider counted them
+    tokens_out: int | None = None
+
+
+def _count(usage: object, *keys: str) -> int | None:
+    """Add up token counts, or None when the answer carries none."""
+    found = [usage[k] for k in keys if isinstance(usage.get(k), int)] if isinstance(usage, dict) else []
+    return sum(found) if found else None
 
 
 class BaseProvider:
@@ -158,7 +168,9 @@ class OpenAICompatProvider(BaseProvider):
             data = r.json()
         except httpx.HTTPError as exc:
             raise LLMError(f"{self.name} request failed: {exc}") from exc
-        return LLMResult(data["choices"][0]["message"]["content"], self.name, self.model)
+        usage = data.get("usage")
+        return LLMResult(data["choices"][0]["message"]["content"], self.name, self.model,
+                         _count(usage, "prompt_tokens"), _count(usage, "completion_tokens"))
 
 
 class ClaudeProvider(BaseProvider):
@@ -198,13 +210,18 @@ class ClaudeProvider(BaseProvider):
             data = r.json()
         except httpx.HTTPError as exc:
             raise LLMError(f"Claude request failed: {exc}") from exc
+        usage = data.get("usage")
+        used_in = _count(usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        used_out = _count(usage, "output_tokens")
         if data.get("stop_reason") == "refusal":
             # Surface as a failure so the provider chain can move on, instead
             # of parsing an empty answer as "no opinion".
-            raise LLMError("Claude declined the request (stop_reason=refusal)")
+            refused = LLMError("Claude declined the request (stop_reason=refusal)")
+            refused.used = (used_in or 0, used_out or 0)
+            raise refused
         parts = data.get("content", [])
         text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
-        return LLMResult(text, self.name, self.model)
+        return LLMResult(text, self.name, self.model, used_in, used_out)
 
 
 class GeminiProvider(BaseProvider):
@@ -235,12 +252,14 @@ class GeminiProvider(BaseProvider):
             data = r.json()
         except httpx.HTTPError as exc:
             raise LLMError(f"Gemini request failed: {exc}") from exc
+        usage = data.get("usageMetadata")
+        used = (_count(usage, "promptTokenCount"), _count(usage, "candidatesTokenCount", "thoughtsTokenCount"))
         cands = data.get("candidates", [])
         if not cands:
-            return LLMResult("", self.name, self.model)
+            return LLMResult("", self.name, self.model, *used)
         parts = cands[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts)
-        return LLMResult(text, self.name, self.model)
+        return LLMResult(text, self.name, self.model, *used)
 
 
 def build_provider(name: str, settings: Settings) -> BaseProvider | None:
@@ -358,7 +377,10 @@ def get_provider(settings: Settings, on_switch=None) -> BaseProvider | None:
     ``on_switch(old, new, error)`` is called when the chain gives up on a
     provider mid-run, so callers can tell the user who is answering now.
     """
-    candidates = _build_candidates(settings)
+    from argus.llm.spend import Metered, budget
+
+    candidates = [p if p.name == "local" else Metered(p, budget(settings.ai_limit))
+                  for p in _build_candidates(settings)]
     if not candidates:
         return None
     if len(candidates) == 1:

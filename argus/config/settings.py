@@ -69,6 +69,19 @@ class Settings:
         return self.data.get("scan", {}).get("default_depth", "standard")
 
     @property
+    def ai_limit(self) -> float | None:
+        """The most a paid model may cost per run, in dollars; None is no limit.
+        Something unreadable means the default, never "no limit"."""
+        raw = self.data.get("ai", {}).get("limit_usd")
+        if isinstance(raw, str) and raw.strip().lower() == "none":
+            return None
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = -1.0
+        return value if 0 <= value < float("inf") else DEFAULT_CONFIG["ai"]["limit_usd"]
+
+    @property
     def output_dir(self) -> str:
         return self.data.get("report", {}).get("output_dir", "./argus-report")
 

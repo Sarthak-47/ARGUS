@@ -85,6 +85,8 @@ DEFAULT_CONFIG: dict = {
     # a scan, or to pick a non-Docker sandbox backend, and nothing would
     # happen. Removed rather than left as a silent no-op; Docker is currently
     # the only sandbox backend Argus supports (see argus/sandbox/).
+    # The most a paid model may cost in one run, in dollars. "none" is no limit.
+    "ai": {"limit_usd": 2.0},
     "scan": {"default_depth": "standard"},
     "report": {"output_dir": "./argus-report", "default_format": "html"},
     "notify": {"webhook_url": ""},
