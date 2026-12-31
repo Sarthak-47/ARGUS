@@ -7,6 +7,7 @@ import json
 import httpx
 import pytest
 
+from argus.layers import layer_of
 from argus.models import Severity
 from argus.scanner.server_deps import (
     _parts,
@@ -120,3 +121,11 @@ def test_no_answer_is_a_note(tmp_path, monkeypatch):
 def test_a_missing_lock_file_is_said(tmp_path):
     (tmp_path / "composer.json").write_text('{"require": {"laravel/framework": "^8"}}', encoding="utf-8")
     assert "no composer.lock" in collect(tmp_path)[1][0]
+
+
+def test_these_belong_to_the_dependencies_layer(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARGUS_OFFLINE")
+    (tmp_path / "Gemfile.lock").write_text(GEMS, encoding="utf-8")
+    (f,) = audit_server_packages(tmp_path, osv()[0])[0]
+    f.file = "lib/some/pom.properties"
+    assert layer_of(f) == "deps"

@@ -54,7 +54,7 @@ _DETECTOR_LAYER = {
     "cicd": "pipeline", "zizmor": "pipeline",
     "agent-config": "tools",
     "npm-audit": "deps", "pip-audit": "deps", "supplychain": "deps",
-    "packages": "deps", "license": "deps",
+    "packages": "deps", "license": "deps", "osv": "deps",
     "model-files": "models",
 }
 
