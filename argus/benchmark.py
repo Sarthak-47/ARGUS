@@ -627,7 +627,7 @@ BROKENCRYSTALS_READ = [
     GroundTruthEntry("Template injection", cwe=("CWE-94", "CWE-1336"), title_contains="template", file="src/app.controller.ts"),
     GroundTruthEntry("Visitor's JavaScript run on the server", cwe=("CWE-94", "CWE-95"), file="src/app.controller.ts"),
     GroundTruthEntry("SQL injection in the testimonial count", cwe="CWE-89", file=("testimonials.controller.ts", "testimonials.service.ts")),
-    GroundTruthEntry("SQL injection in product views", cwe="CWE-89", file=("products.controller.ts", "products.service.ts")),
+    GroundTruthEntry("SQL injection in product views", cwe="CWE-89", file="products.controller.ts"),
     GroundTruthEntry("SQL injection in product search", cwe="CWE-89", file="products.service.ts"),
     GroundTruthEntry("Open redirect", cwe="CWE-601", file="src/app.controller.ts"),
     GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="src/app.controller.ts"),
@@ -809,11 +809,13 @@ def read_code(root: Path) -> list[Finding]:
         agent_config, ai_directives, api_routes, cicd, data_rules, iac, rules_builtin, secrets,
     )
 
-    return [
+    found = [
         *rules_builtin.scan_rules(root), *secrets.scan_secrets(root), *api_routes.scan_api_routes(root),
         *data_rules.scan_data_rules(root), *cicd.scan_cicd(root), *iac.scan_iac(root)[0],
         *agent_config.scan_agent_config(root), *ai_directives.scan_ai_directives(root),
     ]
+    # Folders are listed in another order on another system; the score mustn't depend on it.
+    return sorted(found, key=lambda f: (f.detector, f.file or "", f.line or 0))
 
 
 def _run_read(case: BenchmarkCase) -> list[Finding]:

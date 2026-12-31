@@ -5,6 +5,11 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+- The benchmark gives the same score on every system. Broken Crystals showed 7 of
+  48 on Linux and 8 of 48 on Windows, for the same findings: one of them was
+  counted for the wrong question. 8 is right.
+
 ## [1.14.0] — 2026-12-31
 
 Argus reads more of your Django and tRPC addresses, and the benchmark now covers

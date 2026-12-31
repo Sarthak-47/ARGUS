@@ -459,3 +459,23 @@ def test_one_finding_earns_one_point_per_address_it_lists():
              GroundTruthEntry("remove again", route="remove"), GroundTruthEntry("anything", cwe="CWE-639")]
     detected, missed, unmatched = score([_routes("QUERY server.one", "MUTATION server.remove")], asked)
     assert (detected, missed, unmatched) == (["read", "remove"], ["remove again", "anything"], 0)
+
+
+def test_read_score_does_not_depend_on_the_order_of_folders(tmp_path, monkeypatch):
+    import os
+
+    import argus.benchmark as bench
+
+    for name in ("a", "b", "c"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "config.py").write_text("DEBUG = True\nSECRET_KEY = 'random'\n", encoding="utf-8")
+    walk = os.walk
+
+    def backwards(top, *args, **kwargs):
+        for path, folders, files in walk(top, *args, **kwargs):
+            folders.sort(reverse=True)
+            yield path, folders, files
+    usual = [(f.detector, f.file, f.line) for f in bench.read_code(tmp_path)]
+    monkeypatch.setattr(os, "walk", backwards)
+    assert len(usual) >= 3
+    assert [(f.detector, f.file, f.line) for f in bench.read_code(tmp_path)] == usual
