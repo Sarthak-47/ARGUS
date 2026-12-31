@@ -57,6 +57,25 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.12.0">
+  <h2>1.12.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Once a hole is closed, Argus can write a test for your project that fails if it ever comes back.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>A test that keeps a hole closed.</b> After a fix, choose <b>Add a test</b> in the app, or run <code>argus fix --finding &lt;id&gt; --test</code>. You see the whole test first, and it is saved only when you say so. It never replaces a file that is already there, and undoing the fix takes the test away again.</li>
+      <li>It is written for the tests your project already has: pytest, unittest, Vitest, Jest, Mocha, Node, PHPUnit, JUnit 4 and 5, RSpec or Minitest.</li>
+      <li>Before offering it, Argus checks that it would have failed on the old code and passes on the new. If reading the code can't show the hole, it says so and offers no test.</li>
+      <li>The test repeats the check that found the hole on that one file. It reads the code, attacks nothing and needs no AI. It does need Argus 1.12 or later where your tests run, and is skipped without it.</li>
+      <li><b><code>argus recheck</code></b> is the command those tests use: 0 if the hole is still closed, 1 if it's back, 2 if it couldn't be checked.</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li>Fixes for problems found by following a visitor's input through PHP, Java and Ruby always came back as <b>Not proven</b>. They are now tried on a private copy like the rest.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.11.0">
   <h2>1.11.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -380,16 +399,6 @@
       <li><b>The DB-connection-string secret fix from 1.2.25 had its own real bug</b>: either side of a credential pair merely looking like a common word (e.g. a username literally being "token") suppressed the <em>entire</em> finding — hiding a genuinely random, real password next to it. Also extended placeholder recognition to <code>${VAR}</code>/<code>{{var}}</code>/<code>%VAR%</code> conventions, and fixed a long-line skip that was discarding the secret scanner's high-confidence regex pass (not just the entropy pass) on minified/bundled files.</li>
       <li><b>Secrets committed then reverted in git history were never caught</b> for the generic-secret pattern class — the single most common "oops" shape — due to an unexplained exclusion.</li>
       <li>Several smaller robustness fixes: attack-provider resolution no longer adds a real network delay to plain <code>--url</code> attacks that never need it; capped an unbounded directory walk and file reads in the new stack- detection code against adversarial/oversized repos.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.26">
-  <h2>1.2.26<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Added</h3>
-    <ul>
-      <li><b>Phase 2 can now sandbox almost any repo, not just a fixed stack list.</b> When no deterministic stack probe recognizes a repo (Go, Rust, Java, .NET, unusual layouts, ...) and an LLM provider is configured, Argus asks it to identify the stack and write a Dockerfile — verified before it's ever trusted (the sandbox actually checks the container becomes reachable, so a wrong guess fails cleanly instead of silently reporting "0 findings, clean"). Includes one corrective retry for the common multi-stage glibc/musl mismatch mistake. Verified end-to-end against a real Go repo with no Dockerfile. Raw-scan-only mode (no provider configured) is unaffected.</li>
     </ul>
   </div>
 </article>

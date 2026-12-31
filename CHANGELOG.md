@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-31
+
 Once a hole is closed, Argus can write a test for your project that fails if it
 ever comes back.
 
