@@ -9,6 +9,8 @@ and compares each route with the rest of the project:
 - **No ownership check**: a route does check the login, takes a record's id from
   the address, and then never uses who is signed in, so any account can reach
   any record.
+- **Another organisation's record**: a route checks that you belong to the
+  organisation you name, then opens a record by an id that nothing ties to it.
 - **No login anywhere**: several routes change data and nothing in the project
   checks who is asking.
 
@@ -33,6 +35,7 @@ from argus.scanner.django_routes import django
 from argus.scanner.js_source import JS_EXT, Project, arguments, balanced, function, strip_comments
 from argus.scanner.node_routes import nest, trpc
 from argus.scanner.route_readers import laravel, rails, spring
+from argus.scanner.scope_match import Find, names_scope, other_scope
 
 MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = {"test", "tests", "__tests__", "__mocks__", "e2e", "cypress", "spec", "fixtures", "examples", "example",
@@ -103,6 +106,9 @@ class _Route:
     reads: bool | None = None
     by_id: bool = False     # picks one record by what the caller sends
     shared: bool = False    # the record belongs to nobody in particular
+    source: str = ""        # the handler as written, when ``body`` was changed to judge it
+    sent: tuple[str, ...] = ()   # local names that hold what the caller sent
+    find: Find | None = None     # looks up the functions ``source`` calls
 
     @property
     def asks(self) -> bool:
@@ -337,7 +343,7 @@ def _reads_data(route: _Route) -> bool:
     return bool((_SERVER_READS if route.file.endswith(_SERVER_FILE) else _DATABASE).search(route.body))
 
 
-def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
+def judge(routes: list[_Route], whole_app: bool = False, project: Project | None = None) -> list[Finding]:
     checked = [r for r in routes if r.asks]
     unchecked = [r for r in routes if not r.asks and _changes_data(r)
                  and not _ROW_SECURITY.search(r.body) and not _OPEN_PATH.search(r.path)
@@ -388,7 +394,49 @@ def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
             fix="Look the record up by its id and its owner together, for example where id = the id that was sent "
                 "and user_id = the signed-in user, and answer 404 when nothing matches.",
             cwe="CWE-639", confidence="medium", metadata={"routes": [r.name for r in group]}))
+    told = {id(r) for r in (*unchecked, *no_owner)}
+    other = [(r, ids) for r in routes if id(r) not in told and r.file.endswith(JS_EXT) and (ids := _other_scope(r, project))]
+    for file, group in _by_file([r for r, _ in other]):
+        scope, record = next(ids for r, ids in other if r is group[0])
+        found.append(Finding(
+            title=f"{_what(group[0])} may open another organisation's record" if len(group) == 1 else
+                  f"{len(group)} routes in {file.rsplit('/', 1)[-1]} may open another organisation's record",
+            severity=Severity.MEDIUM, category="access-control", detector="api-routes:other-scope",
+            file=file, line=group[0].line, evidence=_listed(group),
+            description=f"The code checks {scope}, but then picks the record by {record} alone. The caller chooses both, "
+                        f"so someone can send their own {scope} with the {record} of a record that belongs to somebody "
+                        "else. If the database or another layer ties the two together, you can ignore it.",
+            fix=f"Look the record up by {record} and {scope} together, and answer 404 when nothing matches.",
+            cwe="CWE-639", confidence="medium", metadata={"routes": [r.name for r in group]}))
     return found
+
+
+def _other_scope(r: _Route, project: Project | None = None) -> tuple[str, str] | None:
+    code = r.source or r.body
+    if not names_scope(r.path + code + r.body) or _ROW_SECURITY.search(code) or re.search(r"(?i)admin", r.path + r.file):
+        return None
+    in_path = re.findall(r"[:\[{](?:\.{3})?(\w+)", r.path) if r.method not in ("ACTION", "MUTATION", "QUERY") else []
+    names = r.sent or (re.findall(r"(\w+)\s*\??\s*:\s*(?:string|number)\b", code.split("{", 1)[0]) if r.method == "ACTION" else ())
+    # requireOrgRole in front of /orgs/:orgId/… looks at that id
+    checked = in_path if re.search(r"(?i)org(?:ani[sz]ation)?|team|workspace|tenant|project|member|role|permission|access", r.guards) else ()
+    if project is None or r.find:
+        return other_scope(code, names, checked, r.method in ("GET", "QUERY"), r.find)
+    # A handler often lives in another file than its route.
+    near = [r.file, *project.imports(r.file).values()]
+    home = next((f for f in near if r.body in project.files[f] or code in project.files[f]), r.file)
+    return other_scope(code, names, checked, r.method in ("GET", "QUERY"), _finder(project, home))
+
+
+def _finder(project: Project, rel: str) -> Find:
+    """Looks up functions by the name they have in this file."""
+    imports = project.imports(rel)
+
+    def find(name: str) -> tuple[str, Find] | None:
+        first, _, rest = name.partition(".")
+        target = imports.get(first, "" if rest else rel)
+        source = function(project.files[target], rest or first) if target else None
+        return (source, _finder(project, target)) if source else None
+    return find
 
 
 def _subject(r: _Route) -> str:
@@ -480,4 +528,4 @@ def scan_api_routes(root: Path) -> list[Finding]:
     routes["django"], whole["django"] = django(python, _Route)
     routes["nest"], whole["nest"] = nest(js, _Route)
     routes["trpc"], whole["trpc"] = trpc(project, _Route), False
-    return [f for lang in routes for f in judge(routes[lang], whole[lang])]
+    return [f for lang in routes for f in judge(routes[lang], whole[lang], project)]

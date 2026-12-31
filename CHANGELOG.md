@@ -5,6 +5,15 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus notices when code checks one organisation and then opens a record of another.
+
+### Added
+- **Another organisation's record.** Some code checks that you belong to the
+  organisation you name, then opens an invoice or an invitation by its id alone.
+  You could name your own organisation and somebody else's invoice. Argus now
+  points this out in tRPC, Next.js, Express and NestJS code, also when the work
+  happens in a service. It only reads the code, and stays silent when it can't tell.
+
 ### Fixed
 - The benchmark gives the same score on every system. Broken Crystals showed 7 of
   48 on Linux and 8 of 48 on Windows, for the same findings: one of them was
