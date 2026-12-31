@@ -90,7 +90,7 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
              policy: str | None = None) -> ScanResult:
     from argus.sbom import collect_packages
     from argus.scanner import (
-        agent_config, ai_directives, cicd, data_rules, dependencies, iac, image_cve, ingestion, licenses, model_files, packages, rules_builtin,
+        agent_config, ai_directives, api_routes, cicd, data_rules, dependencies, iac, image_cve, ingestion, licenses, model_files, packages, rules_builtin,
         secrets, semgrep_runner, supplychain,
     )
 
@@ -144,6 +144,10 @@ def _do_scan(target: str, deep: bool, depth: str | None, no_llm: bool, taint: bo
         # 2) Built-in rules ----------------------------------------------------
         stage("Running built-in code rules…", "source")
         result.extend(rules_builtin.scan_rules(root))
+
+        # 2b) API routes that don't check who is asking -----------------------
+        stage("Checking your API routes for missing login and ownership checks…", "source")
+        result.extend(api_routes.scan_api_routes(root))
 
         # 3) Semgrep (optional) -----------------------------------------------
         stage("Running Semgrep (if available)…", "source")

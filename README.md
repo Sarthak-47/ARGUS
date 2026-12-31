@@ -82,7 +82,7 @@ Risk Score 98/100  [CRITICAL]
 
 | Phase | What it does |
 |---|---|
-| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, Supabase and Firebase access rules, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
+| **1 · Static Analysis** | Reads the codebase without running it: built-in rules, dependency CVEs (`npm/pip audit`), known-malware packages and names missing from the registry, GitHub Actions workflows, Supabase and Firebase access rules, API routes with no login or ownership check, editor and AI-assistant config that runs code on open, pickled model files, license policy, secret detection (regex + Shannon entropy + git history), then an LLM layer that validates, explains and re-rates each finding for *your* code. |
 | **2 · Attack Agent** | Points a swarm of **21 specialised agents** at the running app — orchestrated in a loop, with an out-of-band callback server to confirm *blind* vulnerabilities, and every confirmed finding carries a runnable proof-of-concept (curl command + real request/response), not just a description. |
 
 ### The attack swarm

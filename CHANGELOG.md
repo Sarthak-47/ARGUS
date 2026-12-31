@@ -5,6 +5,20 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus now reads your API routes and points out the ones that forget to ask who is
+calling, or whose record it is. It reads the code only and sends nothing.
+
+### Added
+- **Routes without a login check**: code that changes data with nothing in front
+  of it, when the rest of your project does check. Works for Express, Next.js
+  (route handlers, `pages/api` and server actions), FastAPI and Flask.
+- **Routes without an ownership check**: the login is checked, but the record is
+  picked only by the id in the address, so any account can reach anyone's.
+- **Login tokens**: secrets written in the code, a built-in secret used when the
+  real one is missing, and tokens accepted without checking the signature.
+- **SQL that spans several lines** with values put straight into it, in
+  JavaScript, TypeScript and Python.
+
 ## [1.5.0] — 2026-12-31
 
 Argus now reads your Supabase and Firebase access rules and tells you who can

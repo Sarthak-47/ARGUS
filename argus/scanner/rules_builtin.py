@@ -13,8 +13,10 @@ on the line (used to demand a tainted/variable argument rather than a constant).
 
 from __future__ import annotations
 
+import ast
 import os
 import re
+import warnings
 from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS, LANGUAGE_BY_EXT
@@ -174,6 +176,36 @@ RULES: list[dict] = [
         "require": re.compile(r"(?i)(?:token|secret|password|jwt|api[_-]?key|session)"),
         "cwe": "CWE-522",
         "fix": "Don't keep tokens/secrets in localStorage (readable by any XSS); use httpOnly cookies.",
+    },
+    # ---------------- Login tokens ----------------
+    {
+        "id": "jwt-literal-secret", "skip_tests": True, "title": "Login tokens are signed with a secret written in the code",
+        "severity": Severity.HIGH, "category": "secret", "langs": {"JavaScript", "TypeScript", "Python"},
+        "pattern": re.compile(
+            r"\bjwt\.(?:sign|verify|encode|decode)\s*\(\s*(?:\{[^{}]*\}|[\w.\[\]'\"]+(?:\([^()]*\))?)\s*,\s*(?:key\s*=\s*)?['\"][^'\"]+['\"]"),
+        "cwe": "CWE-798",
+        "fix": "Read the secret from an environment variable, make it long and random, and replace the old one: "
+               "anyone who has seen it can sign in as any user.",
+    },
+    {
+        "id": "secret-fallback", "skip_tests": True, "title": "A built-in secret is used when the real one is missing",
+        "severity": Severity.MEDIUM, "category": "secret", "langs": {"JavaScript", "TypeScript", "Python"},
+        "pattern": re.compile(
+            r"process\.env(?:\.|\[['\"])\w*(?:SECRET|SIGNING_KEY|SECRET_KEY|JWT_KEY)(?:['\"]\])?\s*(?:\|\||\?\?)\s*['\"`][^'\"`]+['\"`]"
+            r"|(?:getenv|environ\.get)\(\s*['\"]\w*(?:SECRET|SIGNING_KEY|SECRET_KEY|JWT_KEY)['\"]\s*,\s*['\"][^'\"]+['\"]"),
+        "cwe": "CWE-798",
+        "fix": "Stop at start-up when the variable isn't set. With a fallback, forgetting it in production means the "
+               "app runs with a secret anyone can read in the code.",
+    },
+    {
+        "id": "jwt-not-verified", "skip_tests": True, "title": "Login tokens are accepted without checking their signature",
+        "severity": Severity.HIGH, "category": "auth", "langs": {"JavaScript", "TypeScript", "Python"},
+        "pattern": re.compile(
+            r"(?i)jwt\.decode\([^#]*verify(?:_signature)?['\"]?\s*[:=]\s*False|"
+            r"(?:jwt|jose)\w*\..*algorithms?['\"]?\s*[:=]\s*\[?\s*['\"]none['\"]"),
+        "cwe": "CWE-347",
+        "fix": "Verify the signature and name the one algorithm you use, for example algorithms=[\"HS256\"]. Without "
+               "it, anyone can write their own token.",
     },
     # ---------------- Misconfig / insecure defaults ----------------
     {
@@ -373,11 +405,52 @@ def scan_rules(root: Path) -> list[Finding]:
     return findings
 
 
+_TEST_FILE = re.compile(
+    r"(?i)(?:^|/)(?:tests?|__tests__|e2e|spec|fixtures)/|\.(?:test|spec)\.\w+$|(?:^|/)test_|_test\.py$|conftest")
+_SQL_SHAPE = re.compile(
+    r"(?is)^\s*(?:with\b.*?\)\s*)?(?:select\b.+\bfrom\s+(?!(?:the|your|our|an?|this|these)\b)|insert\s+into|update\s+\S+\s+set|delete\s+from\b)")
+# A template tag (sql`…`, $queryRaw`…`) turns the values into parameters.
+_JS_TEMPLATE = re.compile(r"(?<![\w$)\]>])\s*`((?:\\.|[^`\\])*)`")
+# Pieces of the statement itself: table names, placeholder lists, prepared clauses.
+_SQL_PIECE = re.compile(
+    r"^\s*(?:[A-Z][A-Z0-9_.]*|(?i:.*(?:placeholders?|columns?|cols|fields?|table|schema|where|clauses?|conditions?|"
+    r"filters?|order|sort|direction|limit|offset|joins?|sets?|updates?|values?|index|idx|\bi\b|escape|quote|"
+    r"parse(?:int|float)|number|\.length|\.join).*))\s*$")
+
+
+def _sql_over_lines(lang: str, text: str) -> list[tuple[int, str]]:
+    """SQL with values put straight into it, in a string that spans lines: the
+    line-by-line rules can't see those."""
+    hits: list[tuple[int, str]] = []
+    if lang in ("JavaScript", "TypeScript"):
+        for m in _JS_TEMPLATE.finditer(text):
+            body = m.group(1)
+            values = re.findall(r"\$\{([^{}]*)\}", body)
+            if "\n" in body and _SQL_SHAPE.match(body) and any(not re.fullmatch(_SQL_PIECE, v) for v in values):
+                hits.append((text.count("\n", 0, m.start(1)) + 1, body))
+    elif lang == "Python" and re.search(r"f(?:\"\"\"|\'\'\')", text):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = ast.parse(text)
+        except (SyntaxError, ValueError, RecursionError):
+            return []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.JoinedStr) or node.end_lineno == node.lineno:
+                continue
+            body = "".join(str(v.value) if isinstance(v, ast.Constant) else "{x}" for v in node.values)
+            values = [ast.unparse(v.value) for v in node.values if isinstance(v, ast.FormattedValue)]
+            if _SQL_SHAPE.match(body) and any(not re.fullmatch(_SQL_PIECE, v) for v in values):
+                hits.append((node.lineno, body))
+    return hits
+
+
 def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
     out: list[Finding] = []
     # file_require: a rule that only makes sense in files using a given library
     # (SQLAlchemy's text() is a common name otherwise).
-    applicable = [r for r in RULES if lang in r["langs"]
+    is_test = bool(_TEST_FILE.search(rel))  # made-up secrets belong there
+    applicable = [r for r in RULES if lang in r["langs"] and not (is_test and r.get("skip_tests"))
                   and ("file_require" not in r or r["file_require"].search(text))]
     if not applicable:
         return out
@@ -408,4 +481,15 @@ def _scan_file(rel: str, lang: str, text: str) -> list[Finding]:
                 cwe=rule.get("cwe"),
                 confidence="medium",
             ))
+    seen = {f.line for f in out if f.cwe == "CWE-89"}
+    for line_no, sql in _sql_over_lines(lang, text):
+        if line_no not in seen:
+            out.append(Finding(
+                title="Possible SQL injection (string-built query)", severity=Severity.HIGH, category="injection",
+                detector="rule:sql-over-lines", file=rel, line=line_no, evidence=" ".join(sql.split())[:200],
+                description="A value is put straight into this SQL. If it can come from a visitor, they can change "
+                            "what the query does.",
+                fix="Leave a placeholder in the SQL and pass the value separately, for example "
+                    "query(\"… WHERE id = $1\", [id]).",
+                cwe="CWE-89", confidence="medium"))
     return out
