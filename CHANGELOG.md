@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-31
+
 Argus now tries a fix before you save it, and tells you whether it works.
 
 ### Added
