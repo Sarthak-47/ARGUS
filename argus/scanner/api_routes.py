@@ -1,8 +1,8 @@
 """API routes that forget to ask who is calling, or whose data it is.
 
 Reads the code of Express, Next.js (route handlers, pages/api and server
-actions), FastAPI, Flask, Spring, Laravel and Rails apps, and compares each route with the rest of the
-project:
+actions), NestJS, tRPC, FastAPI, Flask, Django, Spring, Laravel and Rails apps,
+and compares each route with the rest of the project:
 
 - **No login check**: a route changes data, nothing on its way there looks at
   who is asking, and other routes in the same project do.
@@ -29,7 +29,9 @@ from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS
 from argus.models import Finding, Severity
+from argus.scanner.django_routes import django
 from argus.scanner.js_source import JS_EXT, Project, arguments, balanced, function, strip_comments
+from argus.scanner.node_routes import nest, trpc
 from argus.scanner.route_readers import laravel, rails, spring
 
 MAX_FILE_BYTES = 1_000_000
@@ -96,6 +98,11 @@ class _Route:
     body: str
     guarded: bool = False   # by a router or middleware elsewhere
     session_is_db: bool = False   # "session" here is SQLAlchemy's, not a login
+    # For readers that know better than the words in the code:
+    writes: bool | None = None
+    reads: bool | None = None
+    by_id: bool = False     # picks one record by what the caller sends
+    shared: bool = False    # the record belongs to nobody in particular
 
     @property
     def asks(self) -> bool:
@@ -315,14 +322,18 @@ _SERVER_READS = re.compile(r"\b[A-Z]\w+\.find\w*\b|\b\w*(?i:service|repository|r
 
 
 def _changes_data(route: _Route) -> bool:
-    if route.method == "GET":
+    if route.method in ("GET", "QUERY"):
         return False
+    if route.writes is not None:
+        return route.writes
     if route.file.endswith(_SERVER_FILE):
         return bool(_SERVER_WRITES.search(route.body))
     return bool(_WRITES.search(route.body) and _DATABASE.search(route.body))
 
 
 def _reads_data(route: _Route) -> bool:
+    if route.reads is not None:
+        return route.reads
     return bool((_SERVER_READS if route.file.endswith(_SERVER_FILE) else _DATABASE).search(route.body))
 
 
@@ -359,8 +370,8 @@ def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
                                               "If it's meant to be open, you can ignore this."),
                 fix="Check the login before changing anything, the same way your other routes do.",
                 cwe="CWE-306", confidence="medium", metadata={"routes": [r.name for r in group]}))
-    no_owner = [r for r in checked if _HAS_ID.search(r.path if r.method != "ACTION" else "")
-                and (_changes_data(r) or (r.method == "GET" and _PRIVATE.search(_subject(r)) and _reads_data(r)))
+    no_owner = [r for r in checked if (r.by_id or _HAS_ID.search(r.path if r.method != "ACTION" else "")) and not r.shared
+                and (_changes_data(r) or (r.method in ("GET", "QUERY") and _PRIVATE.search(_subject(r)) and _reads_data(r)))
                 and not _ROLE_GUARD.search(r.guards) and not re.search(r"(?i)admin", r.path + r.file)
                 and not _ROW_SECURITY.search(r.body) and not _OPEN_PATH.search(r.path) and _ignores_identity(r.path, r.body, r.file.endswith(".py"))]
     if whole_app:  # the guard may well check more than the login
@@ -371,10 +382,10 @@ def judge(routes: list[_Route], whole_app: bool = False) -> list[Finding]:
                   f"{len(group)} routes in {file.rsplit('/', 1)[-1]} don't check whose record it is",
             severity=Severity.MEDIUM, category="access-control", detector="api-routes:no-owner",
             file=file, line=group[0].line, evidence=_listed(group),
-            description="The login is checked, but the record is picked only by the id in the address and nothing "
+            description="The login is checked, but the record is picked only by the id that was sent and nothing "
                         "compares it with who is signed in. Someone with any account could try other ids and reach "
                         "other people's records. If every user may do this, you can ignore it.",
-            fix="Look the record up by its id and its owner together, for example where id = the id in the address "
+            fix="Look the record up by its id and its owner together, for example where id = the id that was sent "
                 "and user_id = the signed-in user, and answer 404 when nothing matches.",
             cwe="CWE-639", confidence="medium", metadata={"routes": [r.name for r in group]}))
     return found
@@ -391,7 +402,7 @@ def _subject(r: _Route) -> str:
 
 
 def _what(r: _Route) -> str:
-    return f"The {r.path} server action" if r.method == "ACTION" else r.name
+    return {"ACTION": f"The {r.path} server action", "MUTATION": f"The {r.path} mutation", "QUERY": f"The {r.path} query"}.get(r.method, r.name)
 
 
 def _listed(routes: list[_Route]) -> str:
@@ -412,6 +423,7 @@ def scan_api_routes(root: Path) -> list[Finding]:
     js: dict[str, str] = {}
     routes: dict[str, list[_Route]] = {"js": [], "py": []}
     whole = {"js": False, "py": False}
+    python: dict[str, str] = {}
     server: dict[str, dict[str, str]] = {ext: {} for ext in _SERVER_FILE}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_DIRS and d.lower() not in _SKIP_DIRS)
@@ -431,6 +443,7 @@ def scan_api_routes(root: Path) -> list[Finding]:
                 server[path.suffix.lower()][rel] = text
             elif low.endswith(".py"):
                 got, guards = _python(rel, text)
+                python[rel] = text
                 routes["py"] += got
                 whole["py"] |= guards
             else:
@@ -464,4 +477,7 @@ def scan_api_routes(root: Path) -> list[Finding]:
         r.guarded |= any(p and r.path.startswith(p) for p in prefixes)
     for ext, read in ((".java", spring), (".php", laravel), (".rb", rails)):
         routes[ext], whole[ext] = read(server[ext], _Route)
+    routes["django"], whole["django"] = django(python, _Route)
+    routes["nest"], whole["nest"] = nest(js, _Route)
+    routes["trpc"], whole["trpc"] = trpc(project, _Route), False
     return [f for lang in routes for f in judge(routes[lang], whole[lang])]
