@@ -15,8 +15,8 @@ Kinds of cases:
     `benchmark.yml` GitHub Actions workflow runs these on every release, since
     GitHub-hosted runners have Docker even when a local dev machine doesn't.
 
-  - **read** (NodeGoat, DVNA, DVWS-Node, VAmPI's source): fetches a public project at one
-    fixed commit and runs only the checks that read code. Nothing is attacked
+  - **read** (NodeGoat, VeraDemo, DjanGoat, Dokploy and others): fetches a public project
+    at one fixed commit and runs only the checks that read code. Nothing is attacked
     and none of the project's code is run. Dependency look-ups stay out of it,
     because their answers change as new advisories come out.
 
@@ -24,6 +24,8 @@ What each app is asked about:
   - The attack cases cover the documented holes that some agent looks for.
   - The read cases cover *every* documented hole that is visible in the code,
     including kinds Argus has no check for yet. Those count as missed.
+  - Dokploy is a real app, so its list is the published reports about who may do what.
+    It can't be complete: another finding there may be right too.
 
 A point has to be earned by a finding about that very hole. So a question names
 the weakness, not just the agent, and the report lists which finding earned it.
@@ -57,6 +59,14 @@ class GroundTruthEntry:
     # Where the hole is: the end of the file's path, or part of the address.
     file: str | tuple[str, ...] | None = None
     endpoint_contains: str | None = None
+    # The very address or procedure, for findings that list several: the end of its name.
+    route: str | tuple[str, ...] | None = None
+
+    def routes(self, f: Finding) -> set[str]:
+        """The addresses in ``f`` that this hole is about."""
+        want = (self.route,) if isinstance(self.route, str) else self.route or ()
+        return {r for r in f.metadata.get("routes", []) for w in want
+                if r == w or (r.endswith(w) and r[-len(w) - 1] in "./ ")}
 
     def matches(self, f: Finding) -> bool:
         if self.category is not None and f.category != self.category:
@@ -68,6 +78,8 @@ class GroundTruthEntry:
         if self.file is not None and not (f.file or "").endswith(self.file):
             return False
         if self.endpoint_contains is not None and self.endpoint_contains not in (f.endpoint or ""):
+            return False
+        if self.route is not None and not self.routes(f):
             return False
         if self.title_contains is not None and self.title_contains.lower() not in f.title.lower():
             return False
@@ -83,6 +95,9 @@ class BenchmarkCase:
     # read cases only: a public repository, always at the same commit.
     repo: str | None = None
     commit: str | None = None
+    # False when Argus finds nothing here yet: --min-detection-rate guards against a
+    # score falling, and 0 can't. The report still shows it.
+    floor: bool = True
     # docker cases only:
     image: str | None = None
     container_port: int | None = None
@@ -165,16 +180,25 @@ class BenchmarkResult:
 def score(findings: list[Finding], ground_truth: list[GroundTruthEntry],
           earned_by: dict[str, str] | None = None) -> tuple[list[str], list[str], int]:
     """Greedily match findings to ground-truth entries (each entry consumed at
-    most once). Returns (detected_descriptions, missed_descriptions,
-    unmatched_finding_count)."""
+    most once). A finding that lists several addresses can earn one point per
+    address, for holes that name theirs. Returns (detected_descriptions,
+    missed_descriptions, unmatched_finding_count)."""
     remaining = list(ground_truth)
     detected: list[str] = []
     used_findings: set[int] = set()
+    used_routes: dict[int, set[str]] = {}
     for entry in ground_truth:
         for i, f in enumerate(findings):
-            if i in used_findings:
+            if i in used_findings and i not in used_routes:
                 continue
             if entry.matches(f):
+                if entry.route is None:
+                    if i in used_findings:
+                        continue
+                elif not (fresh := entry.routes(f) - used_routes.get(i, set())):
+                    continue
+                else:
+                    used_routes.setdefault(i, set()).update(fresh)
                 detected.append(entry.description)
                 if earned_by is not None:
                     earned_by[entry.description] = f"{f.title} ({f.location})"
@@ -545,6 +569,126 @@ RAILSGOAT_READ = [
     GroundTruthEntry("Social security numbers kept and shown in full", cwe=("CWE-200", "CWE-311", "CWE-312", "CWE-359")),
 ]
 
+# docs/ and app/tests/vulnerabilities in the repository: every hole it explains or tests for.
+DJANGOAT_READ = [
+    GroundTruthEntry("SQL injection in the analytics columns", cwe="CWE-89", file="Analytics/analytics.py"),
+    GroundTruthEntry("SQL injection in account settings", cwe="CWE-89", file="views/users/views.py"),
+    GroundTruthEntry("Command injection in file backup", cwe="CWE-78", file="Benefits/benefits.py"),
+    GroundTruthEntry("Unsafe unpickling in password reset", cwe="CWE-502", file="password_resets/views.py"),
+    GroundTruthEntry("Reading someone else's work info", cwe="CWE-639", file="work_info/views.py"),
+    GroundTruthEntry("Admin pages open to every user", cwe=(*_NO_CHECK, "CWE-863", "CWE-269"), file="views/admin/views.py"),
+    GroundTruthEntry("Stored XSS in the user's name", cwe="CWE-79", file=("User/user.py", "nav_loggedin.html")),
+    GroundTruthEntry("DOM XSS on the sign-up page", cwe="CWE-79", file="users/signup.html"),
+    GroundTruthEntry("Login says which part was wrong", cwe=("CWE-203", "CWE-204"), file="sessions/views.py"),
+    GroundTruthEntry("Users API sends passwords and tokens", cwe=("CWE-200", "CWE-201", "CWE-213"), file="api/users/views.py"),
+    GroundTruthEntry("API token check can be tricked", cwe=("CWE-287", "CWE-185", "CWE-1333", "CWE-345"), file="api/users/views.py"),
+    GroundTruthEntry("Social security numbers kept and shown in full", cwe=("CWE-200", "CWE-311", "CWE-312", "CWE-359")),
+]
+
+# "Vulnerabilities Overview" in the README: every hole that is in the code of the
+# server or the web pages. Left out: files that only the web server's own set-up
+# exposes, and old versions of JavaScript packages, which the read cases don't look up.
+_TOKENS = ("CWE-347", "CWE-345", "CWE-327", "CWE-290")
+BROKENCRYSTALS_READ = [
+    GroundTruthEntry("Login tokens accepted unsigned or with a swapped algorithm", cwe=_TOKENS,
+                     file=("jwt.token.with.rsa.keys.processor.ts", "jwt.token.with.hmac.keys.processor.ts", "jwt.token.processor.ts")),
+    GroundTruthEntry("Login token names its own key (x5u, x5c, jku, jwk)", cwe=(*_TOKENS, "CWE-918"),
+                     file=("x5u.key.processor.ts", "x5c.key.processor.ts", "jku.processor.ts", "jwk.processor.ts")),
+    GroundTruthEntry("SQL injection by a token's key name", cwe="CWE-89", file="jwt.token.with.sql.kid.processor.ts"),
+    GroundTruthEntry("Guessable token signing key", cwe=("CWE-321", "CWE-326", "CWE-330", "CWE-521", "CWE-798"),
+                     file=("weak.key.processor.ts", "/.env", "src/auth/auth.service.ts")),
+    GroundTruthEntry("Admin account with a known password, no limit on tries", cwe=("CWE-307", "CWE-521", "CWE-1391", "CWE-1392")),
+    GroundTruthEntry("Cookies readable by scripts and sent without HTTPS", cwe=("CWE-614", "CWE-1004"), file=("main.ts", "headers.configurator.interceptor.ts")),
+    GroundTruthEntry("Any website may call the API (CSRF, CORS)", cwe=("CWE-352", "CWE-942", "CWE-346"),
+                     file=("main.ts", "headers.configurator.interceptor.ts")),
+    GroundTruthEntry("Form token made with a short key", cwe=("CWE-326", "CWE-330", "CWE-331", "CWE-338"), file="auth/auth.controller.ts"),
+    GroundTruthEntry("Reflected XSS in the server's answers", cwe="CWE-79", file=("app.controller.ts", "testimonials.controller.ts")),
+    GroundTruthEntry("Stored XSS in testimonials", cwe="CWE-79", file=("TestimonialsItems.tsx", "InnerHtml.tsx")),
+    GroundTruthEntry("DOM XSS on the landing page", cwe="CWE-79", file=("Footer.tsx", "InnerHtml.tsx")),
+    GroundTruthEntry("XSS by the name of an upload", cwe="CWE-79", file="HiddenUpload.tsx"),
+    GroundTruthEntry("XSS in chat answers", cwe=("CWE-79", "CWE-1426"), file="ChatWidget.tsx"),
+    GroundTruthEntry("Page in a frame chosen by the address", cwe=("CWE-79", "CWE-829", "CWE-1021", "CWE-601"), file=("Marketplace.tsx", "Main.tsx")),
+    GroundTruthEntry("CSS injection on the login page", cwe=("CWE-79", "CWE-74"), file="Login.tsx"),
+    GroundTruthEntry("Uploads of any kind are kept", cwe="CWE-434", file=("users.controller.ts", "hidden-upload.controller.ts", "file.service.ts")),
+    GroundTruthEntry("Errors show paths on the server", cwe=("CWE-200", "CWE-209", "CWE-497")),
+    GroundTruthEntry("Security headers can be switched off", cwe=("CWE-693", "CWE-16", "CWE-1021"), file="headers.configurator.interceptor.ts"),
+    GroundTruthEntry("LDAP injection", cwe="CWE-90", file=("users.controller.ts", "ldap.query.handler.ts", "users.service.ts")),
+    GroundTruthEntry("Any file can be read", cwe=("CWE-22", "CWE-73", "CWE-98"), file=("file.controller.ts", "file.service.ts")),
+    GroundTruthEntry("The server opens any address", cwe="CWE-918",
+                     file=("file/file.controller.ts", "file/file.service.ts", "cloud.providers.metadata.ts", "httpclient.service.ts")),
+    GroundTruthEntry("The server fetches and shows remote files", cwe=("CWE-918", "CWE-98", "CWE-829"),
+                     file=("safe-files.controller.ts", "safe-files.service.ts")),
+    GroundTruthEntry("Users can make themselves admin", cwe="CWE-915", file=("users.controller.ts", "users.service.ts")),
+    GroundTruthEntry("Users can overwrite any field of their account", cwe=("CWE-915", "CWE-213"), file=("users.controller.ts", "users.service.ts")),
+    GroundTruthEntry("Server settings given to anyone", cwe=("CWE-200", "CWE-201", *_NO_CHECK), file="src/app.controller.ts",
+                     route="GET /api/config"),
+    GroundTruthEntry("Secret tokens in the code", cwe=("CWE-798", "CWE-312", "CWE-540"), file="app.controller.ts"),
+    GroundTruthEntry("Command injection", cwe="CWE-78", file=("src/app.controller.ts", "src/app.service.ts")),
+    GroundTruthEntry("Template injection", cwe=("CWE-94", "CWE-1336"), title_contains="template", file="src/app.controller.ts"),
+    GroundTruthEntry("Visitor's JavaScript run on the server", cwe=("CWE-94", "CWE-95"), file="src/app.controller.ts"),
+    GroundTruthEntry("SQL injection in the testimonial count", cwe="CWE-89", file=("testimonials.controller.ts", "testimonials.service.ts")),
+    GroundTruthEntry("SQL injection in product views", cwe="CWE-89", file=("products.controller.ts", "products.service.ts")),
+    GroundTruthEntry("SQL injection in product search", cwe="CWE-89", file="products.service.ts"),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file="src/app.controller.ts"),
+    GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="src/app.controller.ts"),
+    GroundTruthEntry("XPath injection", cwe="CWE-643", file=("partners.controller.ts", "partners.service.ts")),
+    GroundTruthEntry("Email header injection", cwe=("CWE-93", "CWE-113", "CWE-88"), file=("email.controller.ts", "email.service.ts")),
+    GroundTruthEntry("Prototype pollution on the server", cwe="CWE-1321", file=("email.controller.ts", "utils/url.ts", "mcp.tool-executor.service.ts")),
+    GroundTruthEntry("Prototype pollution in the web page", cwe="CWE-1321", file="Marketplace.tsx"),
+    GroundTruthEntry("Anyone's photo can be deleted", cwe=("CWE-639", "CWE-863", *_NO_CHECK), file="users.controller.ts",
+                     route="DELETE /api/users/one/:id/photo"),
+    GroundTruthEntry("Anyone can look users up by number", cwe=("CWE-639", "CWE-200", "CWE-204", *_NO_CHECK), file="users.controller.ts",
+                     route="GET /api/users/id/:id"),
+    GroundTruthEntry("User search gives out card and phone numbers", cwe=("CWE-200", "CWE-213", *_NO_CHECK), file="users.controller.ts",
+                     route="GET /api/users/search/:name"),
+    GroundTruthEntry("The page for staff opens for every user", cwe=(*_NO_CHECK, "CWE-863", "CWE-602"), file=(".tsx",)),
+    GroundTruthEntry("The limit on products can be raised", cwe=("CWE-770", "CWE-840", "CWE-799"), file=("products.controller.ts", "products.service.ts")),
+    GroundTruthEntry("No limit on a slow date search", cwe=("CWE-400", "CWE-770"), file=("products.controller.ts", "products.service.ts")),
+    GroundTruthEntry("Guessable MCP session numbers", cwe=("CWE-330", "CWE-338", "CWE-340"), file="mcp.session.service.ts"),
+    GroundTruthEntry("MCP session keeps working after it is ended", cwe="CWE-613"),
+    GroundTruthEntry("MCP session number is all it takes to sign in", cwe=("CWE-287", "CWE-306", "CWE-384"), file=("mcp.auth.service.ts", "mcp.controller.ts")),
+    GroundTruthEntry("MCP reads any file or address", cwe=("CWE-22", "CWE-73", "CWE-918"), file="mcp.resource-executor.service.ts"),
+]
+
+# No app is built to be broken in tRPC, so this one is real. These are the reports
+# published on its GitHub page up to 31 December 2026 that affect this version
+# (0.29.8, long since fixed), are about a missing or wrong check on who may do
+# something, and name a tRPC procedure. Reports of the same hole count once.
+_OWNER = ("CWE-639", "CWE-863", "CWE-284", "CWE-269", *_NO_CHECK)
+_GIT_HOSTS = ("routers/github.ts", "routers/gitlab.ts", "routers/gitea.ts", "routers/bitbucket.ts")
+DOKPLOY_READ = [
+    GroundTruthEntry("Removing someone else's server", cwe=_OWNER, file="routers/server.ts", route="remove"),
+    GroundTruthEntry("Reading someone else's git keys", cwe=_OWNER, file=_GIT_HOSTS, route="one"),
+    GroundTruthEntry("Taking over someone else's git provider", cwe=_OWNER, file=_GIT_HOSTS, route="update"),
+    GroundTruthEntry("Reading the load of someone else's app", cwe=_OWNER, file="routers/application.ts", route="readAppMonitoring"),
+    GroundTruthEntry("Using a git provider that wasn't shared", cwe=_OWNER, file=("routers/application.ts", "routers/compose.ts"),
+                     route=("saveGithubProvider", "saveGitlabProvider", "saveGiteaProvider", "saveBitbucketProvider",
+                            "saveGitProvider", "update")),
+    GroundTruthEntry("Commands on someone else's server through swarm", cwe=_OWNER, file="routers/swarm.ts",
+                     route=("getNodes", "getNodeInfo", "getNodeApps", "getAppInfos")),
+    GroundTruthEntry("Moving a project into another organisation", cwe=(*_OWNER, "CWE-915"), file="routers/project.ts", route="update"),
+    GroundTruthEntry("Logs and records of someone else's deployment", cwe=_OWNER, file="routers/deployment.ts",
+                     route=("readLogs", "removeDeployment", "killProcess")),
+    GroundTruthEntry("Logs of any container through compose", cwe=_OWNER, file="routers/compose.ts", route="readLogs"),
+    GroundTruthEntry("Listing every container on the server", cwe=_OWNER, file="routers/docker.ts", route="getContainersByAppNameMatch"),
+    GroundTruthEntry("Changing someone else's alerts", cwe=_OWNER, file="routers/notification.ts",
+                     route=("updateGotify", "updateNtfy", "updateSlack", "updateTelegram", "updateDiscord", "updateEmail",
+                            "updateMattermost", "updateLark", "updateTeams", "updatePushover", "updateCustom", "updateResend")),
+    GroundTruthEntry("Deploying to someone else's server through AI", cwe=_OWNER, file="routers/ai.ts", route="deploy"),
+    GroundTruthEntry("Backups that belong to no service aren't checked", cwe=_OWNER, file="routers/backup.ts",
+                     route=("create", "one", "update", "remove", "manualBackupWebServer", "restoreBackupWithLogs")),
+    GroundTruthEntry("Backing up to someone else's storage", cwe=_OWNER, file="routers/backup.ts",
+                     route=("create", "update", "restoreBackupWithLogs")),
+    GroundTruthEntry("Members can run commands on the host by schedule", cwe=_OWNER, file="routers/schedule.ts", route=("create", "update")),
+    GroundTruthEntry("Reading the schedules of any server", cwe=_OWNER, file="routers/schedule.ts", route=("one", "list")),
+    GroundTruthEntry("Backing up any volume", cwe=_OWNER, file="routers/volume-backups.ts", route=("create", "runManually")),
+    GroundTruthEntry("Members can mount the host's own folders", cwe=_OWNER, file="routers/mount.ts", route="create"),
+    GroundTruthEntry("The shared check lets any owner into other organisations", cwe=_OWNER,
+                     file=("routers/postgres.ts", "routers/application.ts", "routers/domain.ts", "routers/security.ts", "routers/mount.ts"),
+                     route=("changePassword", "deploy", "readTraefikConfig", "updateTraefikConfig", "saveEnvironment", "one", "update", "delete", "remove")),
+    GroundTruthEntry("API keys without the right to make them", cwe=_OWNER, file="routers/user.ts", route="createApiKey"),
+]
+
 CASES: dict[str, BenchmarkCase] = {
     "argus_demo": BenchmarkCase(
         name="argus_demo", description="Argus's own bundled vulnerable app (local, no Docker needed)",
@@ -632,6 +776,17 @@ CASES.update({c.name: c for c in (
         name="clean_rails_code", description="RealWorld on Rails, code only — counts false alarms",
         kind="read", repo="gothinkster/rails-realworld-example-app",
         commit="a2ae4fff78b3337683cea988c023281dcb5551b9", ground_truth=[]),
+    # Django, NestJS and tRPC. The lists were written and committed before Argus first read them.
+    BenchmarkCase(
+        name="djangoat_code", description="DjanGoat, code only (Django) — never used to tune Argus", kind="read",
+        repo="Contrast-Security-OSS/DjanGoat", commit="082c88bfefced508ae083b92b459c808f95e905e", ground_truth=DJANGOAT_READ),
+    BenchmarkCase(
+        name="brokencrystals_code", description="Broken Crystals, code only (NestJS) — never used to tune Argus", kind="read",
+        repo="BrightSec/brokencrystals", commit="fb70bc57356720c1f475ed14ff1e5d9079cc2bd8", ground_truth=BROKENCRYSTALS_READ),
+    BenchmarkCase(
+        name="dokploy_code", description="Dokploy 0.29.8, code only (tRPC, a real app with published reports) — never used to tune Argus",
+        kind="read", repo="Dokploy/dokploy", commit="1f4f94042f1d874349c42d8ae7fee51346cd086e", ground_truth=DOKPLOY_READ,
+        floor=False),
 )})
 
 

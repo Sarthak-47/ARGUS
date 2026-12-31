@@ -438,3 +438,24 @@ def test_a_neighbouring_problem_does_not_earn_the_point():
     for case, question, finding in wrong:
         entry = next(e for e in cases[case].ground_truth if e.description.startswith(question))
         assert not entry.matches(finding), (case, question)
+
+
+def _routes(*names):
+    return _f(cwe="CWE-639", file="routers/server.ts", metadata={"routes": list(names)})
+
+
+def test_a_hole_that_names_its_address_needs_that_address():
+    hole = GroundTruthEntry("remove", cwe="CWE-639", route="remove")
+    assert hole.matches(_routes("QUERY server.one", "MUTATION server.remove"))
+    assert not hole.matches(_routes("MUTATION server.bulkremove"))
+    assert not hole.matches(_f(cwe="CWE-639"))
+    full = GroundTruthEntry("photo", route="DELETE /users/:id/photo")
+    assert full.matches(_routes("DELETE /users/:id/photo"))
+    assert not full.matches(_routes("GET /users/:id/photo"))
+
+
+def test_one_finding_earns_one_point_per_address_it_lists():
+    asked = [GroundTruthEntry("read", route="one"), GroundTruthEntry("remove", route="remove"),
+             GroundTruthEntry("remove again", route="remove"), GroundTruthEntry("anything", cwe="CWE-639")]
+    detected, missed, unmatched = score([_routes("QUERY server.one", "MUTATION server.remove")], asked)
+    assert (detected, missed, unmatched) == (["read", "remove"], ["remove again", "anything"], 0)

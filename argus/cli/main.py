@@ -445,7 +445,9 @@ def benchmark(
         raise typer.Exit(code=1)
 
     if min_detection_rate is not None:
-        regressed = [r for r in results if not r.is_clean_target and r.detection_rate < min_detection_rate]
+        unscored = {name for name, case in CASES.items() if not case.floor}
+        regressed = [r for r in results if not r.is_clean_target and r.case not in unscored
+                     and r.detection_rate < min_detection_rate]
         if regressed:
             names_str = ", ".join(f"{r.case} ({r.detection_rate:.0%})" for r in regressed)
             out.error(f"Detection rate below {min_detection_rate:.0%} threshold: {names_str}")

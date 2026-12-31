@@ -488,7 +488,8 @@ the full attack swarm against known-vulnerable apps — OWASP Juice Shop, DVWA,
 VAmPI, plus Argus's own bundled demo target — and reports a real detection rate
 against a hand-curated ground truth of each app's documented vulnerabilities
 (scoped to what Argus's detectors actually target, not a full CVE dump). It also
-reads the code of four broken projects and a clean one, without running them.
+reads the code of nine broken projects, three clean ones and one real app with published
+security reports, without running them.
 
 ```bash
 argus benchmark --case argus_demo   # runs locally, no Docker needed
@@ -520,12 +521,31 @@ The attack scores are from v1.9.0, on GitHub's own runners. **Attacked while run
 | `xvwa_code` (XVWA, PHP) | **12 of 19** | Never tuned on: first scanned after the checks were finished |
 | `verademo_code` (VeraDemo, Java) | **7 of 14** | The same |
 | `railsgoat_code` (RailsGoat, Ruby) | **7 of 13** | The same |
+| `djangoat_code` (DjanGoat, Django) | **5 of 12** | The same |
+| `brokencrystals_code` (Broken Crystals, NestJS) | **8 of 48** | The same |
+| `dokploy_code` (Dokploy 0.29.8, tRPC) | **0 of 20** | The same. A real app, see below |
 | `nodegoat_code` | **7 of 12** | New checks were written after reading this project |
 | `dvna_code` | **8 of 15** | New checks were written after reading this project |
 | `vampi_code` | **2 of 9** | New checks were written after reading this project |
 | `clean_express_code` (nothing wrong with it) | **0 false alarms** | 1 thing marked "worth checking" |
 | `clean_spring_code` (nothing wrong with it) | **0 false alarms** | 1 thing marked "worth checking" |
 | `clean_rails_code` (nothing wrong with it) | **0 false alarms** | |
+
+**The login and ownership checks for Django, NestJS and tRPC earned none of those points.** The 13 points come
+from older checks, such as SQL injection. What went wrong:
+
+- **tRPC:** no practice app exists, so we took a real one, at an older version, with the 20 holes in its public
+  security reports about who may do what. Six of them are in procedures Argus never saw, because they are built with
+  a helper like `withPermission(...)`: that's 139 of the app's 551 procedures. In 13 others, Argus saw the signed-in
+  user being used and accepted that, but the check was wrong or didn't cover everything. It also often didn't see
+  that data changes, because that happens in another package of the project. The last one gives out keys by id, and
+  Argus didn't recognise those as private.
+- **NestJS:** Argus read the addresses, but it says nothing about open ones that only read data. It also took a
+  marker that only picks the kind of login token for a permission check.
+- **Django:** Argus lost the first part of nested addresses, so it didn't see that the page takes someone's id.
+  It also doesn't know which pages are only for admins.
+
+The checks do find real problems in other projects, but don't read their silence as "this app is safe".
 
 The attack scores are lower than the ones published before v1.9.0 because **some of our questions were wrong**, and
 most of the mistakes flattered Argus. DVWA's CSRF point went to a clickjacking finding, its command injection
