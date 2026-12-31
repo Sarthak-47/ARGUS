@@ -20,7 +20,8 @@ import os
 import shutil
 import tempfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS
@@ -32,7 +33,11 @@ LABELS = {CLOSES: "Closes the hole", OPEN: "Still open", UNPROVEN: "Not proven"}
 _MAX_FILES, _MAX_BYTES = 6000, 1_000_000
 # What the whole-project checks read. Nothing else is copied, .env files included.
 _PROJECT_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".sql", ".rules", ".rules.json", ".toml",
-                ".vue", ".svelte", ".astro")
+                ".vue", ".svelte", ".astro", ".php", ".java", ".rb")
+
+
+class TooBig(Exception):
+    """The project has more files than the copy may hold."""
 
 
 def _scanner(detector: str) -> tuple[Callable[[Path], list[Finding]], bool] | None:
@@ -43,6 +48,7 @@ def _scanner(detector: str) -> tuple[Callable[[Path], list[Finding]], bool] | No
 
     return {
         "rule": (rules_builtin.scan_rules, False),
+        "follow": (rules_builtin.scan_rules, False),
         "secrets": (secrets.scan_secrets, False),
         "secrets-entropy": (secrets.scan_secrets, False),
         "cicd": (cicd.scan_cicd, False),
@@ -52,6 +58,34 @@ def _scanner(detector: str) -> tuple[Callable[[Path], list[Finding]], bool] | No
         "api-routes": (api_routes.scan_api_routes, True),
         "data-rules": (data_rules.scan_data_rules, True),
     }.get(detector.split(":")[0])
+
+
+def reads(detector: str) -> bool:
+    """Whether a check can be repeated just by reading the code."""
+    return _scanner(detector) is not None
+
+
+@contextmanager
+def on_copy(root: Path, file: str, detector: str) -> Iterator[Callable[[bytes], list[Finding]]]:
+    """A private copy to repeat a check on: call it with what the file should hold."""
+    found = _scanner(detector)
+    if found is None:
+        raise ValueError(detector)
+    scan, whole = found
+    with tempfile.TemporaryDirectory(prefix="argus-check-", ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp)
+        target = (copy / file).resolve()
+        if copy.resolve() not in target.parents:
+            raise ValueError(file)
+        if whole and not _copy_project(Path(root), copy):
+            raise TooBig
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+        def look(data: bytes) -> list[Finding]:
+            target.write_bytes(data)
+            return scan(copy)
+
+        yield look
 
 
 def _answer(state: str, text: str) -> dict:
@@ -93,24 +127,14 @@ def check_change(root: Path, file: str, before: bytes, after: bytes, f: Finding)
     """Whether writing ``after`` over ``file`` would close finding ``f``."""
     if f.endpoint and not f.file:
         return _answer(UNPROVEN, "An attack found this, so only attacking the running app again can show it's gone.")
-    found = _scanner(f.detector or "")
-    if found is None or f.file != file:
+    if not reads(f.detector or "") or f.file != file:
         return _answer(UNPROVEN, "Argus can't repeat the check that found this just by reading the code. "
                                  "Scan again after saving.")
-    scan, whole = found
     try:
-        with tempfile.TemporaryDirectory(prefix="argus-check-", ignore_cleanup_errors=True) as tmp:
-            copy = Path(tmp)
-            target = (copy / file).resolve()
-            if copy.resolve() not in target.parents:
-                return _answer(UNPROVEN, "The file is outside the project.")
-            if whole and not _copy_project(Path(root), copy):
-                return _answer(UNPROVEN, "The project is too big to check on a copy. Scan again after saving.")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(before)
-            old = scan(copy)
-            target.write_bytes(after)
-            new = scan(copy)
+        with on_copy(root, file, f.detector) as look:
+            old, new = look(before), look(after)
+    except TooBig:
+        return _answer(UNPROVEN, "The project is too big to check on a copy. Scan again after saving.")
     except Exception:  # a check that trips over the file proves nothing either way
         return _answer(UNPROVEN, "The check couldn't read the changed file. Scan again after saving.")
 

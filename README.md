@@ -132,6 +132,7 @@ argus fix <path>                          # generate patches for fixable finding
 argus fix <path> --apply                  # write the patches to disk
 argus fix <path> --apply --pr             # + commit to a branch, push, and open a GitHub PR
 argus fix <path> --finding <id>           # rewrite the lines behind one finding (add --apply to save, --undo to put it back)
+argus fix --finding <id> --test           # once it's closed: a test for your project that fails if it comes back (--apply to save)
 argus report --format html                # export the last scan (html|json|markdown|sarif|sbom|vex|jira|pdf)
 argus history                             # risk-score trend across past scans
 argus compare                             # what's new/fixed since the last scan
@@ -332,6 +333,23 @@ Then `pre-commit install`. It runs the deterministic passes only (secrets +
 built-in rules) — no LLM, no network — so it's fast enough for every commit.
 Standalone: `argus precommit` scans your currently-staged files.
 
+## A test that keeps a hole closed
+
+Once a finding is fixed, Argus can add a test to your own suite that fails if the
+hole ever comes back. In the app it's **Add a test** on the Code screen, or:
+
+```bash
+argus fix --finding <id> --test           # show the test
+argus fix --finding <id> --test --apply   # save exactly that test
+```
+
+It's written for what your project already uses (pytest, unittest, Vitest, Jest,
+Mocha, Node, PHPUnit, JUnit, RSpec or Minitest) and only offered when it would have
+failed on the old code and passes on the new. The test runs `argus recheck`, which
+repeats one check on one file: it reads the code and attacks nothing. So it needs
+Argus installed where your tests run (`pip install argus-panoptes`), and is skipped
+where it isn't. A hole that can't be seen by reading the code gets no test.
+
 ## Auto-fix pull requests
 
 `argus fix --apply` already writes safe, reverified patches to disk. Add `--pr`
@@ -443,7 +461,8 @@ machine through Ollama.
 - ✅ **`argus fix`**: LLM-generated patches for fixable findings — dry-run preview or `--apply`,
   with a trial run on a private copy first ("Closes the hole", "Still open" or "Not proven") and
   fix-and-reverify (re-scans afterward to confirm each patch actually closed the finding)
-  and an AI-assistant regenerate-prompt alongside every diff.
+  and an AI-assistant regenerate-prompt alongside every diff. Then, if you want it, a test for your
+  own suite that fails if the hole comes back (`--test`).
 - ✅ **Workflow**: scan history + trend (`argus history`), scan-to-scan diff (`argus compare`),
   finding lifecycle/suppression (`argus suppress`), Slack/Discord webhook notifications.
 - ✅ **`argus demo`**: zero-setup showcase against a bundled vulnerable app.
