@@ -9,7 +9,9 @@ what they become; everything after that is checked here, not trusted:
 - the file must still parse if it parsed before,
 - nothing is written by proposing, and what gets saved is exactly what was
   shown, so saving is refused if the file changed in between,
-- the original bytes are kept, so saving can be undone.
+- the original bytes are kept, so saving can be undone,
+- the change is tried on a private copy first, and the answer says whether it
+  closes the hole (see ``argus.fixcheck``).
 
 Lines that hold a secret are blanked before the code is sent to a model.
 """
@@ -214,7 +216,7 @@ def _store(data: dict) -> None:
     _pending().write_text(json.dumps(data), encoding="utf-8")
 
 
-_SHOWN = ("finding", "file", "line", "before", "after", "diff", "explanation")
+_SHOWN = ("finding", "file", "line", "before", "after", "diff", "explanation", "check")
 
 
 def propose(finding_id: str, provider=None) -> dict:
@@ -275,7 +277,10 @@ def propose(finding_id: str, provider=None) -> dict:
         raise PatchError("The model wrote a change that does not fit this file, twice. Try again, or make the change by hand.")
 
     done = new.replace("\n", eol).encode("utf-8")
+    from argus.fixcheck import check_change
+
     patch = {
+        "check": check_change(root, file, raw, done, f),
         "finding": f.id, "file": file, "line": first, "before": before, "after": after,
         "diff": "\n".join(difflib.unified_diff(lines, new.split("\n"), f"a/{file}", f"b/{file}", lineterm="")),
         "explanation": str(answer.get("explanation") or "").strip(),
@@ -306,7 +311,7 @@ def save(finding_id: str) -> dict:
     except OSError as exc:
         _store(p)
         raise PatchError(f"The file could not be written: {exc.strerror or exc}") from None
-    return {k: p[k] for k in _SHOWN}
+    return {k: p.get(k) for k in _SHOWN}
 
 
 def undo() -> dict:
@@ -323,4 +328,4 @@ def undo() -> dict:
         raise PatchError("The file changed after the save. Undo it in your editor or with git.")
     path.write_bytes(original)
     _store({**p, "saved": False})
-    return {k: p[k] for k in _SHOWN}
+    return {k: p.get(k) for k in _SHOWN}

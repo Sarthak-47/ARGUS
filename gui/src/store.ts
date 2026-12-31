@@ -38,7 +38,9 @@ export interface Live {
 }
 
 export interface Snippet { file: string; start: number; lines: string[] }
-export interface Patch { finding: string; file: string; diff: string; before: string[]; after: string[]; line: number; explanation: string }
+export interface Patch { finding: string; file: string; diff: string; before: string[]; after: string[]; line: number; explanation: string;
+  /** What the engine saw when it tried the change on a private copy. */
+  check?: { state: "closes" | "open" | "unproven"; label: string; text: string; more_to_do?: boolean } | null }
 export type PatchState =
   | { state: "none" } | { state: "writing" } | { state: "ready"; patch: Patch } | { state: "closing"; patch: Patch }
   | { state: "closed"; patch: Patch } | { state: "failed"; message: string };

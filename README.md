@@ -438,7 +438,8 @@ machine through Ollama.
   attack-surface inventory that grows across runs, and a
   reproducible proof-of-concept per confirmed exploit.
 - ✅ **`argus fix`**: LLM-generated patches for fixable findings — dry-run preview or `--apply`,
-  with fix-and-reverify (re-scans afterward to confirm each patch actually closed the finding)
+  with a trial run on a private copy first ("Closes the hole", "Still open" or "Not proven") and
+  fix-and-reverify (re-scans afterward to confirm each patch actually closed the finding)
   and an AI-assistant regenerate-prompt alongside every diff.
 - ✅ **Workflow**: scan history + trend (`argus history`), scan-to-scan diff (`argus compare`),
   finding lifecycle/suppression (`argus suppress`), Slack/Discord webhook notifications.

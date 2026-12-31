@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { coreModel, CopyButton, useWidth } from "../parts";
-import { codePlace, currentFinding, patchOf, useStore } from "../store";
+import { codePlace, currentFinding, patchOf, useStore, type Patch } from "../store";
 import { severityWord, type Finding, type Report } from "../adapter";
 import { getStage } from "../scene/stage";
 import { calm } from "../scene/gl";
@@ -107,12 +107,18 @@ function Actions({ f, ready, open }: { f: Finding; ready: boolean; open: boolean
   const s = useStore(), p = s.patch, model = s.status?.model ?? "The model";
   const row = (note: ReactNode, ...buttons: ReactNode[]) => <div className="rw">{buttons}<span role="status">{note}</span></div>;
   const copy = f.fix ? <CopyButton key="c" className="alt" text={f.fix}>Copy the fix</CopyButton> : null;
-  if (p.state === "writing") return row(`${model} is writing the change. Nothing is saved yet.`, <button key="w" className="go" disabled>Writing it</button>);
-  if (p.state === "ready" || p.state === "closing") return row(p.patch.explanation || "Swaps the filled lines for the outlined ones.", <button key="a" className="go" disabled={p.state === "closing"} onClick={() => void s.applyPatch()}>Close the hole</button>, <button key="n" className="alt" onClick={() => useStore.setState({ patch: { state: "none" } })}>Leave it</button>);
+  if (p.state === "writing") return row(`${model} is writing the change, and Argus will try it on a private copy. Nothing is saved yet.`, <button key="w" className="go" disabled>Writing it</button>);
+  if (p.state === "ready" || p.state === "closing") return row(<Verdict p={p.patch} />, <button key="a" className="go" disabled={p.state === "closing"} onClick={() => void s.applyPatch()}>{{ closes: "Close the hole", open: "Save it anyway", unproven: "Save the change" }[p.patch.check?.state ?? "closes"]}</button>, <button key="n" className="alt" onClick={() => useStore.setState({ patch: { state: "none" } })}>Leave it</button>);
   if (p.state === "failed") return row(p.message || "The model couldn’t write a change that fits this file.", <button key="r" className="go" onClick={() => void s.writePatch(f)}>Try again</button>, copy);
   if (!s.desktop || !open) return row("", copy);
   if (!ready) return row(<>Argus can write the change itself once it has a model. <button className="lk" onClick={() => s.go("settings")}>Choose one</button></>, copy);
   return row("You see the change before anything is saved.", <button key="w" className="go" onClick={() => void s.writePatch(f)}>Write the change</button>, copy);
+}
+
+/** What happened on the private copy first, then what the change does. */
+function Verdict({ p }: { p: Patch }) {
+  const c = p.check, why = p.explanation || "Swaps the filled lines for the outlined ones.";
+  return c ? <><b className={`vd ${c.state}`}>{c.label}</b> {c.state === "closes" && !c.more_to_do ? why : c.text}</> : <>{why}</>;
 }
 
 function Rows({ from, lines, end, refer }: { from: number; lines: string[]; end?: boolean; refer: React.RefObject<HTMLDivElement | null> }) {

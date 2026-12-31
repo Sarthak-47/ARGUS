@@ -17,8 +17,12 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from rich.markup import escape
+
 from argus.cli import output as out
+from argus.fixcheck import CLOSES, check_change
 from argus.llm.reasoning import FixResult
+from argus.models import Finding
 from argus.patch import PatchError, decode
 
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
@@ -114,13 +118,20 @@ def _would_break_syntax(filename: str, text: str) -> bool:
     return False
 
 
-def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False) -> list[AppliedFix]:
-    """Preview (default) or write each fix's patch. Returns the fixes that validated."""
+def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False,
+                findings: list[Finding] | None = None) -> list[AppliedFix]:
+    """Preview (default) or write each fix's patch. Returns the fixes that validated.
+
+    With ``findings``, each change is first tried on a private copy, and the
+    preview says whether it closes the hole.
+    """
+    by_id = {f.id: f for f in findings or []}
     results: list[AppliedFix] = []
     for fx in fixes:
         target = root / fx.file
         try:
-            original, eol = decode(target.read_bytes())
+            raw = target.read_bytes()
+            original, eol = decode(raw)
         except OSError:
             out.warn(f"Skipped {fx.file}: could not read the file")
             continue
@@ -140,6 +151,9 @@ def apply_fixes(root: Path, fixes: list[FixResult], *, apply: bool = False) -> l
         out.console.print()
         out.step(f"Fix for [bold]{fx.file}[/]: {fx.explanation}")
         out.console.print(fx.diff)
+        if finding := by_id.get(fx.finding_id):
+            said = check_change(root, fx.file, raw, patched.replace("\n", eol).encode("utf-8"), finding)
+            (out.success if said["state"] == CLOSES else out.warn)(f"{said['label']}. {escape(said['text'])}")
         if fx.regenerate_prompt:
             out.console.print()
             out.info("Prefer to have your AI assistant regenerate this instead of applying the diff?")

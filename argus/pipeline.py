@@ -1143,7 +1143,7 @@ def run_fix(target: str, *, apply: bool = False, pr: bool = False) -> None:
             out.warn("No safe, minimal patch could be produced for any finding.")
             return
 
-        applied = apply_fixes(ingested.root, fixes, apply=apply)
+        applied = apply_fixes(ingested.root, fixes, apply=apply, findings=fixable)
         out.console.print()
         if apply:
             written = [a for a in applied if a.written]
