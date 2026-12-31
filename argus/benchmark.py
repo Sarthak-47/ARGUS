@@ -6,7 +6,7 @@ Shop, DVWA, VAmPI, and Argus's own bundled demo target), matches the findings
 it produces against a hand-curated ground truth, and reports a detection rate
 and a false-positive estimate per category — not vibes.
 
-Two kinds of cases:
+Kinds of cases:
   - **local** (`argus_demo`): runs entirely in-process against the bundled
     `DemoServer`, no Docker/network needed — the one every dev environment can
     run, used to sanity-check the harness itself.
@@ -15,10 +15,18 @@ Two kinds of cases:
     `benchmark.yml` GitHub Actions workflow runs these on every release, since
     GitHub-hosted runners have Docker even when a local dev machine doesn't.
 
-Ground truth is intentionally scoped to the subset of each app's documented
-vulnerabilities that fall within Argus's actual detector coverage — matching
-against a target's *full* CVE/challenge list would silently penalize Argus for
-vulnerability classes no agent claims to find, which isn't an honest number.
+  - **read** (NodeGoat, DVNA, DVWS-Node, VAmPI's source): fetches a public project at one
+    fixed commit and runs only the checks that read code. Nothing is attacked
+    and none of the project's code is run. Dependency look-ups stay out of it,
+    because their answers change as new advisories come out.
+
+What each app is asked about:
+  - The attack cases cover the documented holes that some agent looks for.
+  - The read cases cover *every* documented hole that is visible in the code,
+    including kinds Argus has no check for yet. Those count as missed.
+
+A point has to be earned by a finding about that very hole. So a question names
+the weakness, not just the agent, and the report lists which finding earned it.
 """
 
 from __future__ import annotations
@@ -43,16 +51,23 @@ class GroundTruthEntry:
 
     description: str
     category: str | None = None
-    detector_prefix: str | None = None
-    cwe: str | None = None
+    detector_prefix: str | tuple[str, ...] | None = None
+    cwe: str | tuple[str, ...] | None = None
     title_contains: str | None = None
+    # Where the hole is: the end of the file's path, or part of the address.
+    file: str | tuple[str, ...] | None = None
+    endpoint_contains: str | None = None
 
     def matches(self, f: Finding) -> bool:
         if self.category is not None and f.category != self.category:
             return False
         if self.detector_prefix is not None and not f.detector.startswith(self.detector_prefix):
             return False
-        if self.cwe is not None and f.cwe != self.cwe:
+        if self.cwe is not None and f.cwe not in ((self.cwe,) if isinstance(self.cwe, str) else self.cwe):
+            return False
+        if self.file is not None and not (f.file or "").endswith(self.file):
+            return False
+        if self.endpoint_contains is not None and self.endpoint_contains not in (f.endpoint or ""):
             return False
         if self.title_contains is not None and self.title_contains.lower() not in f.title.lower():
             return False
@@ -63,8 +78,11 @@ class GroundTruthEntry:
 class BenchmarkCase:
     name: str
     description: str
-    kind: str  # "local" | "clean" | "docker"
+    kind: str  # "local" | "clean" | "docker" | "read"
     ground_truth: list[GroundTruthEntry]
+    # read cases only: a public repository, always at the same commit.
+    repo: str | None = None
+    commit: str | None = None
     # docker cases only:
     image: str | None = None
     container_port: int | None = None
@@ -104,6 +122,8 @@ class BenchmarkResult:
     unmatched_findings: int = 0                          # findings matching no ground-truth entry
     duration_s: float = 0.0
     error: str | None = None
+    earned_by: dict[str, str] = field(default_factory=dict)  # description -> the finding that matched it
+    stated: int = 0                                      # findings Argus calls problems, not "worth checking"
 
     @property
     def detection_rate(self) -> float:
@@ -133,6 +153,8 @@ class BenchmarkResult:
             "missed": self.missed,
             "total_findings": self.total_findings,
             "false_positives": self.total_findings if self.is_clean_target else None,
+            "stated_as_problems": self.stated,
+            "earned_by": self.earned_by,
             "unmatched_findings": self.unmatched_findings,
             "unmatched_rate": round(self.unmatched_rate, 3),
             "duration_s": round(self.duration_s, 1),
@@ -140,7 +162,8 @@ class BenchmarkResult:
         }
 
 
-def score(findings: list[Finding], ground_truth: list[GroundTruthEntry]) -> tuple[list[str], list[str], int]:
+def score(findings: list[Finding], ground_truth: list[GroundTruthEntry],
+          earned_by: dict[str, str] | None = None) -> tuple[list[str], list[str], int]:
     """Greedily match findings to ground-truth entries (each entry consumed at
     most once). Returns (detected_descriptions, missed_descriptions,
     unmatched_finding_count)."""
@@ -153,6 +176,8 @@ def score(findings: list[Finding], ground_truth: list[GroundTruthEntry]) -> tupl
                 continue
             if entry.matches(f):
                 detected.append(entry.description)
+                if earned_by is not None:
+                    earned_by[entry.description] = f"{f.title} ({f.location})"
                 used_findings.add(i)
                 remaining.remove(entry)
                 break
@@ -180,7 +205,7 @@ _ARGUS_DEMO_GROUND_TRUTH = [
     GroundTruthEntry("Reflected XSS (attack-confirmed)", detector_prefix="xsshunter"),
     GroundTruthEntry("SSRF via server-side fetch (attack-confirmed)", detector_prefix="ssrfprober"),
     GroundTruthEntry("SQL injection (attack-confirmed, error-based)", detector_prefix="injector"),
-    GroundTruthEntry("JWT signed with a weak/guessable secret", detector_prefix="authbreaker"),
+    GroundTruthEntry("JWT signed with a weak/guessable secret", detector_prefix="authbreaker:jwt-weak-secret"),
     GroundTruthEntry("Permissive CORS (reflects Origin + credentials)", detector_prefix="headerpoker"),
     GroundTruthEntry("IDOR on /api/orders/<id>", detector_prefix="idorhunter"),
     GroundTruthEntry("Path traversal via /download?file=", detector_prefix="fileattacker"),
@@ -297,30 +322,159 @@ def _run_local_demo() -> list[Finding]:
 # Docker-based cases — well-known vulnerable apps with documented findings
 # --------------------------------------------------------------------------- #
 JUICE_SHOP_GROUND_TRUTH = [
-    GroundTruthEntry("Missing/weak security headers", category="misconfig"),
-    GroundTruthEntry("Permissive CORS configuration", detector_prefix="headerpoker"),
-    GroundTruthEntry("GraphQL/API introspection or schema exposure", detector_prefix="graphqlagent"),
-    GroundTruthEntry("Reflected or stored XSS", detector_prefix="xsshunter"),
+    GroundTruthEntry("Missing/weak security headers", title_contains="security headers"),
+    GroundTruthEntry("Permissive CORS configuration", detector_prefix="headerpoker:cors"),
+    # Juice Shop has no GraphQL. Until v1.8 this list asked for it anyway.
+    GroundTruthEntry("Reflected, stored or DOM XSS", detector_prefix=("xsshunter", "domxss")),
     GroundTruthEntry("SQL injection in a login/search endpoint", detector_prefix="injector"),
     GroundTruthEntry("IDOR on a user/order/basket resource", detector_prefix="idorhunter"),
-    GroundTruthEntry("JWT/session weakness", detector_prefix="authbreaker"),
+    GroundTruthEntry("JWT/session weakness", detector_prefix="authbreaker:jwt"),
 ]
 
 DVWA_GROUND_TRUTH = [
     GroundTruthEntry("SQL injection", detector_prefix="injector"),
     GroundTruthEntry("Reflected/stored XSS", detector_prefix="xsshunter"),
-    GroundTruthEntry("Command injection", category="injection"),
-    GroundTruthEntry("CSRF on a state-changing form", detector_prefix="csrfhunter"),
+    # Named by weakness: any injection finding used to earn this, a second SQL one included.
+    GroundTruthEntry("Command injection", cwe="CWE-78"),
+    GroundTruthEntry("CSRF on a state-changing form", detector_prefix="csrfhunter:form"),
     GroundTruthEntry("Path/file traversal or inclusion", detector_prefix="fileattacker"),
-    GroundTruthEntry("Missing security headers", category="misconfig"),
+    GroundTruthEntry("Missing security headers", title_contains="security headers"),
 ]
 
 VAMPI_GROUND_TRUTH = [
-    GroundTruthEntry("BOLA — cross-user object access", detector_prefix="authztester:bola"),
-    GroundTruthEntry("BOLA/IDOR via numeric ID enumeration", detector_prefix="idorhunter"),
+    # One hole, one point: any user can read the secret in anyone's book. VAmPI has
+    # no numeric ids, so the question that asked about them is gone.
+    GroundTruthEntry("BOLA — reading another user's book", detector_prefix=("authztester:bola", "idorhunter"),
+                     endpoint_contains="/books/"),
     GroundTruthEntry("Excessive data exposure / missing auth", detector_prefix="dataexposure"),
-    GroundTruthEntry("SQL injection in an API parameter", detector_prefix="injector"),
-    GroundTruthEntry("JWT/auth weakness", detector_prefix="authbreaker"),
+    # Its documented SQL injection is in the user lookup. A finding on another address does not count.
+    GroundTruthEntry("SQL injection in the user lookup", detector_prefix="injector", endpoint_contains="/users/v1/"),
+    GroundTruthEntry("JWT/auth weakness", detector_prefix="authbreaker:jwt"),
+    GroundTruthEntry("No rate limiting", title_contains="rate limiting"),
+]
+
+# --------------------------------------------------------------------------- #
+# Read cases: every hole the project's own documentation lists and the code shows
+# --------------------------------------------------------------------------- #
+_NO_CHECK = ("CWE-862", "CWE-285", "CWE-306")
+
+# From the tutorial inside the app and the "Fix for A…" comments in its code.
+NODEGOAT_READ = [
+    GroundTruthEntry("Form fields run as code (eval)", cwe="CWE-95", file="app/routes/contributions.js"),
+    GroundTruthEntry("NoSQL injection through $where", cwe=("CWE-943", "CWE-89", "CWE-95"),
+                     file="app/data/allocations-dao.js"),
+    GroundTruthEntry("Passwords stored as plain text", cwe=("CWE-256", "CWE-312", "CWE-522"),
+                     file="app/data/user-dao.js"),
+    GroundTruthEntry("Session cookie readable by scripts", cwe="CWE-1004", file="server.js"),
+    GroundTruthEntry("XSS: templates don't escape", cwe=("CWE-79", "CWE-116"), file="server.js"),
+    GroundTruthEntry("Anyone's allocations by id (IDOR)", cwe="CWE-639"),
+    GroundTruthEntry("Security headers switched off", cwe=("CWE-693", "CWE-16", "CWE-1021"), file="server.js"),
+    GroundTruthEntry("Benefits page open to every user", cwe=_NO_CHECK, file=("app/routes/index.js", "benefits.js")),
+    GroundTruthEntry("No CSRF protection", cwe="CWE-352"),
+    GroundTruthEntry("Open redirect on /learn", cwe="CWE-601", file="app/routes/index.js"),
+    GroundTruthEntry("SSRF in the research page", cwe="CWE-918", file="app/routes/research.js"),
+    GroundTruthEntry("Slow regular expression (ReDoS)", cwe=("CWE-1333", "CWE-400", "CWE-730"),
+                     file="app/routes/profile.js"),
+]
+
+# From docs/solution in the repository. A9 (a vulnerable package) is left out:
+# finding it takes the dependency check, which these cases don't run.
+DVNA_READ = [
+    GroundTruthEntry("SQL injection in user search", cwe="CWE-89", file="core/appHandler.js"),
+    GroundTruthEntry("Command injection in ping", cwe="CWE-78", file="core/appHandler.js"),
+    GroundTruthEntry("Guessable password reset token", cwe=("CWE-640", "CWE-327", "CWE-328", "CWE-330"),
+                     file="core/authHandler.js"),
+    GroundTruthEntry("Session secret written in the code", cwe="CWE-798", file="server.js"),
+    GroundTruthEntry("Password hashes sent to the browser", cwe=("CWE-200", "CWE-359", "CWE-522"),
+                     file="core/appHandler.js"),
+    GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="core/appHandler.js"),
+    GroundTruthEntry("Users API open to every user", cwe=_NO_CHECK, file="routes/app.js"),
+    GroundTruthEntry("Editing someone else's account", cwe="CWE-639"),
+    GroundTruthEntry("Stack traces shown to visitors", cwe="CWE-209"),
+    GroundTruthEntry("X-Powered-By header left on", cwe=("CWE-200", "CWE-693", "CWE-16"), file="server.js"),
+    GroundTruthEntry("XSS in the product pages", cwe="CWE-79", file="views/app/products.ejs"),
+    GroundTruthEntry("DOM XSS in the user list", cwe="CWE-79", file="views/app/adminusers.ejs"),
+    GroundTruthEntry("Uploads unpacked as objects (deserialisation)", cwe="CWE-502", file="core/appHandler.js"),
+    GroundTruthEntry("No CSRF protection", cwe="CWE-352"),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file="core/appHandler.js"),
+]
+
+# The full list in DVWS-Node's README. Nobody tuned Argus on this one: the
+# checks were written after reading the other three, so this is the fairer
+# score. Keep it that way, and don't write a rule because it is missed here.
+DVWS_READ = [
+    GroundTruthEntry("SQL injection", cwe="CWE-89", file="controllers/passphrase.js"),
+    GroundTruthEntry("NoSQL injection", cwe="CWE-943", file="controllers/notes.js"),
+    GroundTruthEntry("OS command injection", cwe="CWE-78", file="controllers/notes.js"),
+    GroundTruthEntry("XML external entities (XXE)", cwe="CWE-611", file="utils/vulnerable-xml.js"),
+    GroundTruthEntry("XML bomb", cwe=("CWE-776", "CWE-400"), file="utils/vulnerable-xml.js"),
+    GroundTruthEntry("SSRF", cwe="CWE-918", file="xml-rpc/server.js"),
+    GroundTruthEntry("Insecure deserialisation", cwe="CWE-502", file="controllers/passphrase.js"),
+    GroundTruthEntry("XPath injection", cwe="CWE-643", file="controllers/notes.js"),
+    GroundTruthEntry("LDAP injection", cwe="CWE-90", file="account-directory.js"),
+    GroundTruthEntry("Path traversal", cwe="CWE-22"),
+    GroundTruthEntry("SOAP injection", cwe=("CWE-91", "CWE-74")),
+    GroundTruthEntry("XML injection in profile export", cwe="CWE-91", file="controllers/users.js"),
+    GroundTruthEntry("Mass assignment in profile import", cwe="CWE-915", file="controllers/users.js"),
+    GroundTruthEntry("Mass assignment at sign-up", cwe="CWE-915", file="controllers/users.js"),
+    GroundTruthEntry("IDOR", cwe="CWE-639"),
+    GroundTruthEntry("Tokens with no signature are accepted", cwe="CWE-347"),
+    GroundTruthEntry("Guessable token secret", cwe=("CWE-326", "CWE-521", "CWE-798", "CWE-1391"), file=".env"),
+    GroundTruthEntry("Token names its own key source (JKU)", cwe=("CWE-347", "CWE-918"), file="middleware/auth.js"),
+    GroundTruthEntry("Path traversal through the token's key id", cwe="CWE-22", file="middleware/auth.js"),
+    GroundTruthEntry("Token sent out through postMessage", cwe=("CWE-346", "CWE-200")),
+    GroundTruthEntry("Users can become admin", cwe=("CWE-269", "CWE-285", "CWE-862")),
+    GroundTruthEntry("Horizontal access control", cwe=("CWE-639", "CWE-285", "CWE-862")),
+    GroundTruthEntry("Open redirect", cwe="CWE-601", file="controllers/users.js"),
+    GroundTruthEntry("Cross-site scripting", cwe="CWE-79"),
+    GroundTruthEntry("CSRF", cwe="CWE-352"),
+    GroundTruthEntry("CORS trusts every site", cwe="CWE-942"),
+    GroundTruthEntry("Log injection", cwe=("CWE-93", "CWE-117")),
+    GroundTruthEntry("User enumeration", cwe=("CWE-203", "CWE-204")),
+    GroundTruthEntry("Information disclosure", cwe=("CWE-200", "CWE-209")),
+    GroundTruthEntry("Password hashes sent out", cwe=("CWE-200", "CWE-359", "CWE-522"), file="controllers/users.js"),
+    GroundTruthEntry("Prototype pollution", cwe="CWE-1321", file="controllers/files.js"),
+    GroundTruthEntry("No rate limiting", cwe=("CWE-307", "CWE-770", "CWE-799")),
+    GroundTruthEntry("State changes through GET", cwe="CWE-650"),
+    GroundTruthEntry("Content type confusion", cwe="CWE-436"),
+    GroundTruthEntry("Credentials in addresses", cwe="CWE-598"),
+    GroundTruthEntry("HTTP method override", cwe=("CWE-436", "CWE-650")),
+    GroundTruthEntry("Shared cache of private reports", cwe=("CWE-524", "CWE-525")),
+    GroundTruthEntry("Inconsistent request formats", cwe="CWE-436"),
+    GroundTruthEntry("Shop: get an item for free", cwe=("CWE-840", "CWE-841")),
+    GroundTruthEntry("Shop: raise your own balance", cwe=("CWE-840", "CWE-841")),
+    GroundTruthEntry("Rate limit bypass by header", cwe=("CWE-290", "CWE-348"), file="rate-limiter.js"),
+    GroundTruthEntry("Hidden API functions", cwe="CWE-912"),
+    GroundTruthEntry("GraphQL introspection", cwe="CWE-200", file="src/server.js"),
+    GroundTruthEntry("GraphQL access control", cwe=("CWE-285", "CWE-862"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL writes any file", cwe=("CWE-22", "CWE-73"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL batching", cwe=("CWE-307", "CWE-770", "CWE-799"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL shows sensitive data", cwe=("CWE-200", "CWE-359", "CWE-522"), file="graphql/schema.js"),
+    GroundTruthEntry("GraphQL alias amplification", cwe=("CWE-770", "CWE-400"), file="graphql/schema.js"),
+    GroundTruthEntry("Missing security headers", cwe=("CWE-693", "CWE-16", "CWE-1021")),
+    GroundTruthEntry("Any file can be uploaded", cwe="CWE-434"),
+    GroundTruthEntry("Profile data by role", cwe=("CWE-200", "CWE-285")),
+    GroundTruthEntry("Account recovery chain", cwe="CWE-640"),
+    GroundTruthEntry("Sessions survive a password change", cwe="CWE-613"),
+    GroundTruthEntry("CSRF through the login cookie", cwe=("CWE-1275", "CWE-1004")),
+    GroundTruthEntry("JSONP profile sharing", cwe=("CWE-346", "CWE-942")),
+]
+
+# The full list in VAmPI's README.
+VAMPI_READ = [
+    GroundTruthEntry("SQL injection in user lookup", cwe="CWE-89", file="models/user_model.py"),
+    GroundTruthEntry("Changing someone else's password", cwe=("CWE-639", "CWE-620", "CWE-862"),
+                     file="api_views/users.py"),
+    GroundTruthEntry("Reading someone else's book (BOLA)", cwe=("CWE-639", "CWE-862"), file="api_views/books.py"),
+    GroundTruthEntry("Anyone can sign up as admin (mass assignment)", cwe="CWE-915", file="api_views/users.py"),
+    GroundTruthEntry("Debug address lists every password", cwe=("CWE-200", "CWE-306", "CWE-522"),
+                     file=("api_views/users.py", "models/user_model.py", "openapi3.yml")),
+    GroundTruthEntry("Login says which part was wrong", cwe=("CWE-204", "CWE-203"), file="api_views/users.py"),
+    GroundTruthEntry("Slow regular expression (ReDoS)", cwe=("CWE-1333", "CWE-400", "CWE-730"),
+                     file="api_views/users.py"),
+    GroundTruthEntry("No rate limiting", cwe=("CWE-770", "CWE-307", "CWE-799")),
+    GroundTruthEntry("Token key is a short word in the code", cwe=("CWE-798", "CWE-326", "CWE-521", "CWE-1391"),
+                     file="config.py"),
 ]
 
 CASES: dict[str, BenchmarkCase] = {
@@ -372,6 +526,60 @@ CASES: dict[str, BenchmarkCase] = {
         identity_b_data={"username": "name2", "password": "pass2"},
     ),
 }
+
+
+CASES.update({c.name: c for c in (
+    BenchmarkCase(
+        name="nodegoat_code", description="OWASP NodeGoat, code only (Express)", kind="read",
+        repo="OWASP/NodeGoat", commit="c5cb68a7084e4ae7dcc60e6a98768720a81841e8", ground_truth=NODEGOAT_READ),
+    BenchmarkCase(
+        name="dvna_code", description="Damn Vulnerable NodeJS Application, code only (Express)", kind="read",
+        repo="appsecco/dvna", commit="9ba473add536f66ac9007966acb2a775dd31277a", ground_truth=DVNA_READ),
+    BenchmarkCase(
+        name="vampi_code", description="VAmPI, code only (Flask)", kind="read",
+        repo="erev0s/VAmPI", commit="9d79f9dc3cdab2ed27028d52586bf2368cff3aa6", ground_truth=VAMPI_READ),
+    BenchmarkCase(
+        name="dvws_code", description="DVWS-Node, code only (Express) — never used to tune Argus", kind="read",
+        repo="snoopysecurity/dvws-node", commit="4221c04f132960a0ccca4bf5aa5f3a9f53172778", ground_truth=DVWS_READ),
+    # A well-kept starter project, read by hand: nothing Argus says about it is right.
+    BenchmarkCase(
+        name="clean_express_code", description="node-express-boilerplate, code only — counts false alarms",
+        kind="read", repo="hagopj13/node-express-boilerplate",
+        commit="179ae84efec61b14206d0305d941daed6c6d07f9", ground_truth=[]),
+)})
+
+
+def fetch_commit(repo: str, commit: str, dest: Path) -> None:
+    """One commit of a public GitHub repository, without its history."""
+    import os
+    import subprocess
+
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    for args in (["init", "-q", "."],
+                 ["fetch", "-q", "--depth", "1", f"https://github.com/{repo}.git", commit],
+                 ["-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"]):
+        subprocess.run(["git", *args], cwd=dest, env=env, check=True, capture_output=True, timeout=180)
+
+
+def read_code(root: Path) -> list[Finding]:
+    """Everything the code-reading checks say, with nothing looked up online."""
+    from argus.scanner import (
+        agent_config, ai_directives, api_routes, cicd, data_rules, iac, rules_builtin, secrets,
+    )
+
+    return [
+        *rules_builtin.scan_rules(root), *secrets.scan_secrets(root), *api_routes.scan_api_routes(root),
+        *data_rules.scan_data_rules(root), *cicd.scan_cicd(root), *iac.scan_iac(root)[0],
+        *agent_config.scan_agent_config(root), *ai_directives.scan_ai_directives(root),
+    ]
+
+
+def _run_read(case: BenchmarkCase) -> list[Finding]:
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="argus-bench-", ignore_cleanup_errors=True) as tmp:
+        fetch_commit(case.repo or "", case.commit or "", Path(tmp))
+        return read_code(Path(tmp))
 
 
 def _run_setup(base_url: str, path: str, data: dict[str, str],
@@ -492,6 +700,8 @@ def run_case(case: BenchmarkCase) -> BenchmarkResult:
             findings = _run_local_demo()
         elif case.kind == "clean":
             findings = _run_local_clean_spa()
+        elif case.kind == "read":
+            findings = _run_read(case)
         else:
             findings = _run_docker_target(case)
     except Exception as exc:  # noqa: BLE001 — a benchmark run must report, never crash the suite
@@ -500,11 +710,15 @@ def run_case(case: BenchmarkCase) -> BenchmarkResult:
             missed=[e.description for e in case.ground_truth],
             duration_s=time.time() - start, error=str(exc),
         )
-    detected, missed, unmatched = score(findings, case.ground_truth)
+    from argus.layers import worth_checking
+
+    earned_by: dict[str, str] = {}
+    detected, missed, unmatched = score(findings, case.ground_truth, earned_by)
     return BenchmarkResult(
         case=case.name, total_findings=len(findings), ground_truth_count=len(case.ground_truth),
         detected=detected, missed=missed, unmatched_findings=unmatched,
-        duration_s=time.time() - start,
+        duration_s=time.time() - start, earned_by=earned_by,
+        stated=sum(1 for f in findings if not worth_checking(f)),
     )
 
 
@@ -522,7 +736,9 @@ def render_markdown(results: list[BenchmarkResult]) -> str:
             lines.append(f"| {r.case} | — | — | — | — | — | {r.duration_s:.1f} (error: {r.error}) |")
             continue
         if r.is_clean_target:
-            verdict = "0 false positives ✓" if r.total_findings == 0 else f"{r.total_findings} false positive(s) ✗"
+            verdict = "0 false positives ✓" if r.total_findings == 0 else (
+                f"{r.total_findings} worth checking, 0 stated as problems ✓" if r.stated == 0
+                else f"{r.total_findings} false positive(s), {r.stated} stated as problems ✗")
             lines.append(f"| {r.case} | clean target | — | — | {r.total_findings} | {verdict} | {r.duration_s:.1f} |")
             continue
         lines.append(
@@ -533,5 +749,9 @@ def render_markdown(results: list[BenchmarkResult]) -> str:
     lines.append("")
     for r in results:
         if r.missed:
-            lines.append(f"**{r.case} — missed:** " + "; ".join(r.missed))
+            lines += [f"**{r.case} — missed:** " + "; ".join(r.missed), ""]
+    if any(r.earned_by for r in results):
+        lines += ["", "<details><summary>What earned each point</summary>", ""]
+        lines += [f"- {r.case}: {hole} ← {by}" for r in results for hole, by in r.earned_by.items()]
+        lines += ["", "</details>"]
     return "\n".join(lines)

@@ -13,6 +13,7 @@ import base64
 import json
 import math
 import re
+import time
 from pathlib import Path
 
 from argus.config.defaults import IGNORE_DIRS
@@ -51,7 +52,7 @@ _SECRET_PATTERNS: list[tuple[str, Severity, re.Pattern]] = [
     ("Private Key Block", Severity.CRITICAL, re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
     ("JWT", Severity.MEDIUM, re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b")),
     ("DB Connection String w/ creds", Severity.HIGH, re.compile(r"(?i)(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp)://([^\s:@/]+):([^\s:@/]+)@")),
-    ("Generic Secret Assignment", Severity.MEDIUM, re.compile(r"(?i)(?:password|passwd|secret|api[_-]?key|token|access[_-]?key)\s*[:=]\s*['\"][^'\"\s]{8,}['\"]")),
+    ("Generic Secret Assignment", Severity.MEDIUM, re.compile(r"(?i)[\w-]*(?:password|passwd|secret|api[_-]?key|token|access[_-]?key)\s*[:=]\s*['\"][^'\"\s]{8,}['\"]")),
 ]
 
 # Extensions worth scanning for secrets (skip binaries / images).
@@ -82,6 +83,10 @@ _PLACEHOLDER_FIELD_NAMES = {
 }
 
 
+# The value is filled in later: ${DB_PASS}, $TOKEN, {password}, [password], %PASS%
+_VARIABLE = re.compile(r"^(?:\$?\{.*\}|\$\(?\w+\)?|\[[^\]]*\]|%\w+%)$")
+
+
 def _looks_like_placeholder_pair(user: str, password: str) -> bool:
     """Whether a DB connection string's username:password pair is a template,
     not a real credential.
@@ -98,7 +103,7 @@ def _looks_like_placeholder_pair(user: str, password: str) -> bool:
     just because the *username* happens to be the word "token" would hide an
     actual live secret, not skip a template.
     """
-    if _PLACEHOLDER.search(user) or _PLACEHOLDER.search(password):
+    if _PLACEHOLDER.search(user) or _PLACEHOLDER.search(password) or _VARIABLE.match(password):
         return True
     return _bare_field_name(user) in _PLACEHOLDER_FIELD_NAMES and _bare_field_name(password) in _PLACEHOLDER_FIELD_NAMES
 
@@ -159,14 +164,26 @@ _HASH_LEN = {32, 40, 64, 128}
 _HEX_ONLY = re.compile(r"^[0-9a-f]+$")
 
 
+# The token is part of a link, an inline image or a file's checksum.
+_NOT_A_KEY = re.compile(r"(?:https?://[^\s'\"<>)]*|base64,[A-Za-z0-9+/=]*|\bsha(?:1|256|384|512)[-:][A-Za-z0-9+/=]*)$")
+
+
+_NAME = re.compile(r"^(?:[A-Za-z]+|\d+)(?:[_\-/](?:[A-Za-z]+|\d+))*$")
+
+
 def _entropy_low_signal(rel: str, lines: list[str]) -> bool:
     """True if the entropy pass should be skipped for this file (lockfile,
     minified bundle, or vendored/build output)."""
     p = rel.lower()
     name = p.rsplit("/", 1)[-1]
+    if name.endswith((".md", ".mdx", ".rst")):  # prose, links and sample output
+        return True
     if name in _ENTROPY_SKIP_NAMES or name.endswith(_ENTROPY_SKIP_SUFFIXES):
         return True
     if set(p.split("/")[:-1]) & _ENTROPY_SKIP_DIRS:
+        return True
+    # A word list: hundreds of lines, one word each.
+    if name.endswith(".txt") and len(lines) > 200 and sum(" " not in ln.strip() and "=" not in ln for ln in lines) > 0.9 * len(lines):
         return True
     # Minified heuristic: an early very-long line with almost no whitespace.
     for ln in lines[:50]:
@@ -200,6 +217,41 @@ def _classify(label: str, sev: Severity, token: str) -> tuple[str, Severity] | N
     return ("Supabase service key", Severity.CRITICAL) if role == "service_role" else (label, sev)
 
 
+# Made-up passwords belong in tests. Real key formats are still reported there.
+_TEST_FILE = re.compile(
+    r"(?i)(?:^|/)(?:tests?|__tests__|e2e|spec|fixtures|__mocks__)/|\.(?:test|spec)\.\w+$|(?:^|/)test_|_test\.\w+$|conftest")
+_LOCAL_HOST = re.compile(r"@(?:localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal|[a-z][a-z0-9_-]*)(?=[:/?'\"\s]|$)", re.I)
+_DEFAULT_LOGIN = {"postgres", "root", "admin", "user", "username", "test", "password", "pass", "guest", "mysql", "mongo",
+                  "redis", "secret", "dev", "docker", "example", "123456", "changethis"}
+
+
+def _harmless(label: str, rel: str, line: str, m: re.Match) -> bool:
+    """Looks like a secret by its shape, but protects nothing."""
+    if label == "Generic Secret Assignment":
+        if _TEST_FILE.search(rel):
+            return True
+        # RESET_PASSWORD: 'resetPassword' names a thing, it isn't one.
+        name, _, value = re.split(r"\s*([:=])\s*", m.group(), maxsplit=1)
+        value = value.strip("'\"")
+        if _VARIABLE.match(value) or re.match(r"(?i)(?:fake|demo|change)[-_ ]|x-[a-z-]+$", value):
+            return True
+        return re.sub(r"[\W_]", "", name).lower() == re.sub(r"[\W_]", "", value).lower()
+    if label == "DB Connection String w/ creds":
+        # The login every copy of the database starts with, on this computer or in this compose file.
+        user, password = m.group(1).lower(), m.group(2).lower()
+        return bool(_LOCAL_HOST.match(line, m.end() - 1)) and (password == user or password in _DEFAULT_LOGIN)
+    return label == "JWT" and _expired(m.group())
+
+
+def _expired(token: str) -> bool:
+    try:
+        body = token.split(".")[1]
+        exp = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("exp")
+        return isinstance(exp, (int, float)) and exp < time.time()
+    except (ValueError, IndexError, AttributeError):
+        return False
+
+
 def _scan_text(rel: str, text: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = text.splitlines()
@@ -215,16 +267,18 @@ def _scan_text(rel: str, text: str) -> list[Finding]:
         # exists purely to bound genuinely pathological/adversarial input.
         if len(line) > 200_000:
             continue
+        known = False
         for label, sev, pat in _SECRET_PATTERNS:
             m = pat.search(line)
-            if not m:
+            if not m or (known and label == "Generic Secret Assignment"):  # already named for what it is
                 continue
+            known = True
             snippet = line.strip()[:160]
             if label == "Generic Secret Assignment" and _PLACEHOLDER.search(snippet):
                 continue
             if label == "DB Connection String w/ creds" and _looks_like_placeholder_pair(m.group(1), m.group(2)):
                 continue
-            kind = _classify(label, sev, m.group())
+            kind = None if _harmless(label, rel, line, m) else _classify(label, sev, m.group())
             if kind is None:
                 seen.add((label, idx))  # known and harmless: no entropy hit either
                 continue
@@ -252,16 +306,28 @@ def _scan_text(rel: str, text: str) -> list[Finding]:
     # entropy pass — only on lines not already flagged, and skipped entirely for
     # low-signal files (lockfiles, minified bundles, vendored/build output).
     flagged_lines = {ln for _, ln in seen}
+    odd: Finding | None = None
+    also: list[int] = []
     if _entropy_low_signal(rel, lines):
         return findings
     for idx, line in enumerate(lines, start=1):
         if idx in flagged_lines or len(line) > 2000:
             continue
-        for token in _HIGH_ENTROPY_TOKEN.findall(line):
+        for hit in _HIGH_ENTROPY_TOKEN.finditer(line):
+            token = hit.group()
             if _PLACEHOLDER.search(token) or len(set(token)) < 12 or _looks_like_hash(token):
                 continue
+            # Names and paths have no digits, and a random key this long nearly always does.
+            if not re.search(r"\d", token) or _NOT_A_KEY.search(line[:hit.end()]):
+                continue
+            # HTTP_422_UNPROCESSABLE_ENTITY, or the alphabet that codes are drawn from.
+            if all(_NAME.match(part) for part in token.split("=") if part) or "abcdefgh" in token.lower():
+                continue
             if shannon_entropy(token) >= 4.3:
-                findings.append(Finding(
+                if odd is not None:  # one entry per file, which lists the other lines
+                    also.append(idx)
+                    break
+                odd = Finding(
                     title="High-entropy string (possible secret)",
                     severity=Severity.LOW,
                     category="secret",
@@ -274,8 +340,14 @@ def _scan_text(rel: str, text: str) -> list[Finding]:
                     fix="If this is a credential, move it to a secret store and rotate it.",
                     cwe="CWE-798",
                     confidence="low",
-                ))
+                )
                 break  # one entropy hit per line is enough
+    if odd is not None:
+        if also:
+            shown = ", ".join(map(str, also[:10])) + (f" and {len(also) - 10} more" if len(also) > 10 else "")
+            odd.description += f" This file has others, on line{'s' if len(also) > 1 else ''} {shown}."
+            odd.metadata["also_on_lines"] = also
+        findings.append(odd)
     return findings
 
 

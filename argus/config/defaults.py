@@ -96,7 +96,7 @@ LANGUAGE_BY_EXT = {
     ".tsx": "TypeScript", ".go": "Go", ".rb": "Ruby", ".php": "PHP", ".java": "Java",
     ".kt": "Kotlin", ".rs": "Rust", ".c": "C", ".cpp": "C++", ".cs": "C#",
     ".swift": "Swift", ".scala": "Scala", ".sh": "Shell", ".sql": "SQL",
-    ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".css": "CSS",
+    ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".ejs": "HTML", ".css": "CSS",
 }
 
 DEPENDENCY_MANIFESTS = {

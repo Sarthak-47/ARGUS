@@ -61,6 +61,8 @@ _CWE_MAP: dict[str, tuple[str, str, str]] = {
     "862": ("V4.1.3", "7.2.1", "Missing authorization"),
     "863": ("V4.1.3", "7.2.1", "Incorrect authorization"),
     "918": ("V12.6.1", "6.2.4", "Server-side request forgery"),
+    "943": ("V5.3.4", "6.2.4", "NoSQL injection"),
+    "1333": ("V11.1.4", "6.2.4", "Slow regular expression (ReDoS)"),
     "942": ("V14.4.6", "6.2.4", "Permissive CORS"),
     "1004": ("V3.4.2", "6.2.4", "Cookie missing HttpOnly"),
     "1021": ("V14.4.7", "6.2.4", "Clickjacking / UI redress"),
