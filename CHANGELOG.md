@@ -5,6 +5,8 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-31
+
 Argus now reads PHP, Java and Ruby properly, including Laravel, Spring and
 Rails.
 

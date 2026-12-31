@@ -57,6 +57,26 @@
 </header>
 <div class="sheet">
 <!-- releases:start -->
+<article class="rel" id="v1.11.0">
+  <h2>1.11.0<time datetime="2026-12-31">31 December 2026</time></h2>
+  <div>
+    <p>Argus now reads PHP, Java and Ruby properly, including Laravel, Spring and Rails.</p>
+    <h3>Added</h3>
+    <ul>
+      <li><b>What a visitor sends is followed through PHP, Java and Ruby code</b> to the place it does harm: database queries, commands, file names, included files, pages, redirects, addresses the server opens, saved objects, XML, XPath, LDAP, templates and uploads. Values that were checked, escaped or turned into a number are left alone, and escaping that doesn't help is noticed. It works inside one file, helper functions included.</li>
+      <li><b>Logins and ownership in Laravel, Spring and Rails.</b> Argus finds addresses that change data with no login, and ones that open a record without asking whose it is. It understands <code>auth</code> middleware, policies, Spring Security and <code>before_action</code>.</li>
+      <li><b>Known holes in Composer, Bundler, Maven and Gradle packages</b>, looked up on OSV.dev, with the version to move to. Only package names and versions are sent, and <code>ARGUS_OFFLINE=1</code> turns it off.</li>
+      <li>Rules for PHP, Java and Ruby: MD5 passwords, certificate checks turned off, weak encryption, guessable tokens, open Spring management pages, MyBatis <code>${}</code> queries, Rails secrets in the code, and mass assignment with <code>permit!</code>.</li>
+      <li><code>.erb</code>, <code>.jsp</code> and <code>.phtml</code> pages are read.</li>
+      <li><b>Five more benchmark projects.</b> XVWA (PHP) scored 12 of 19, VeraDemo (Java) 7 of 14 and RailsGoat (Ruby) 7 of 13, from reading the code only. Argus was never tuned on them: their lists of holes were written down before the first scan. Two well-kept Java and Ruby projects check for false alarms, and none came up.</li>
+    </ul>
+    <h3>Changed</h3>
+    <ul>
+      <li>The older Laravel and ActiveRecord raw-query rules now put what they find under "Worth checking", because most of it was harmless in well-kept projects. When the value clearly comes from a visitor, it's still reported as a problem.</li>
+    </ul>
+  </div>
+</article>
+
 <article class="rel" id="v1.10.0">
   <h2>1.10.0<time datetime="2026-12-31">31 December 2026</time></h2>
   <div>
@@ -370,17 +390,6 @@
     <h3>Added</h3>
     <ul>
       <li><b>Phase 2 can now sandbox almost any repo, not just a fixed stack list.</b> When no deterministic stack probe recognizes a repo (Go, Rust, Java, .NET, unusual layouts, ...) and an LLM provider is configured, Argus asks it to identify the stack and write a Dockerfile — verified before it's ever trusted (the sandbox actually checks the container becomes reachable, so a wrong guess fails cleanly instead of silently reporting "0 findings, clean"). Includes one corrective retry for the common multi-stage glibc/musl mismatch mistake. Verified end-to-end against a real Go repo with no Dockerfile. Raw-scan-only mode (no provider configured) is unaffected.</li>
-    </ul>
-  </div>
-</article>
-
-<article class="rel" id="v1.2.25">
-  <h2>1.2.25<time datetime="2026-07-22">22 July 2026</time></h2>
-  <div>
-    <h3>Fixed</h3>
-    <ul>
-      <li><b>False-positive "hardcoded DB connection string" secret.</b> A <code>.env.example</code>-style placeholder like <code>postgresql://USER:PASSWORD@HOST</code> was flagged as a real secret (in the working tree <em>and</em> git history) because the placeholder filter was never applied to that detector at all. Now checks the actual matched username/password against common placeholder field-names — a real credential in the same shape is still caught.</li>
-      <li><b>Phase 2 (attack) now works for two very common no-Dockerfile cases: plain static sites and basic PHP apps.</b> Previously only Django, Flask, FastAPI, Rails, and Node were auto-sandboxed, so a large share of real-world GitHub repos with no Dockerfile never got attacked at all, even with Docker running. Verified end-to-end (built and ran both generated Dockerfiles for real).</li>
     </ul>
   </div>
 </article>
