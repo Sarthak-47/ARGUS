@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.9.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.9.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.9.0</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Argus reads for more kinds of holes, cries wolf less, and its benchmark asks fairer questions, including on an app it was never tuned for.</description>
+    </item>
+    <item>
       <title>1.8.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.8.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.8.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.24</guid>
       <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
       <description>Smoother, crisper desktop UI. Every interactive element now eases its hover/active state over a uniform 140ms instead of snapping, action buttons give a subtle press-down on click, and navigating between screens glides with a quick fade-and-rise instead of a hard cut. Purely interaction polish — the theme is unchanged, and reduced-motion is respected.</description>
-    </item>
-    <item>
-      <title>1.2.23</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.23</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.23</guid>
-      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
-      <description>Argus now clearly reports when a scan is blocked by bot protection. Scanning a Vercel/Cloudflare/WAF-protected site used to produce a thin, low-risk result that looked like a clean bill of health when really the scan never got past the challenge page. ReconBot now detects the common anti-automation providers (Vercel, Cloudflare, Imperva, Sucuri, AWS WAF, generic CAPTCHA walls) and reports a plain-language notice that the real app wasn't reached and the results don't reflect its actual security.</description>
     </item>
 <!-- items:end -->
   </channel>
