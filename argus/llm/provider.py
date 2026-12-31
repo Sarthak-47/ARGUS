@@ -67,8 +67,12 @@ def _count(usage: object, *keys: str) -> int | None:
     return sum(found) if found else None
 
 
+MAX_ANSWER = 16_000  # tokens: far above any answer Argus asks for, thinking included
+
+
 class BaseProvider:
     name = "base"
+    most_written = MAX_ANSWER  # the longest answer that can come back, for the spending limit
 
     def __init__(self, model: str, timeout: float = 90.0):
         self.model = model
@@ -127,6 +131,8 @@ class OpenAICompatProvider(BaseProvider):
         self.name = name
         self.api_key = api_key
         self.endpoint = endpoint
+        if name == "groq":
+            self.most_written = 65_536  # no cap is sent, see complete()
 
     def available(self) -> bool:
         # Not just "is a key set" — verify the *model* is actually served. A
@@ -160,6 +166,10 @@ class OpenAICompatProvider(BaseProvider):
             ],
             "temperature": 0.1,
         }
+        # Not for Groq: its free plan allows 8,000 tokens a minute, and its docs
+        # don't say whether a requested length counts against that.
+        if self.name != "groq":
+            payload["max_tokens"] = MAX_ANSWER
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         try:
@@ -199,7 +209,7 @@ class ClaudeProvider(BaseProvider):
         headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
         payload = {
             "model": self.model,
-            "max_tokens": 16000,
+            "max_tokens": MAX_ANSWER,
             "system": system,
             "messages": [{"role": "user", "content": user}],
             "fallbacks": "default",
@@ -242,7 +252,7 @@ class GeminiProvider(BaseProvider):
         payload = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"temperature": 0.1},
+            "generationConfig": {"temperature": 0.1, "maxOutputTokens": MAX_ANSWER},
         }
         if json_mode:
             payload["generationConfig"]["responseMimeType"] = "application/json"

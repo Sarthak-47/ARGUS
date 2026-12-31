@@ -24,21 +24,21 @@ PRICES: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-haiku-5-5": (0.5, 2.5),
     "gemini-3.8-flash": (1.5, 7.5),
-    "openai/gpt-oss-20b": (0.10, 0.50),
+    "openai/gpt-oss-20b": (0.20, 0.50),
     "openai/gpt-oss-120b": (0.20, 0.80),
 }
 # A model that isn't in the list counts as an expensive one, so that the limit
 # stops too early and never too late.
 UNKNOWN_PRICE = (10.0, 50.0)
-MOST_WRITTEN = 16_000  # tokens in one answer: the cap Claude gets, and far above any answer Argus asks for
+UNKNOWN_ON_GROQ = (5.0, 15.0)  # it only hosts open models, which cost less
 
 
 class LimitReached(LLMError):
     """The next call could take the run over the user's spending limit."""
 
 
-def price_of(model: str) -> tuple[float, float]:
-    return PRICES.get(model, UNKNOWN_PRICE)
+def price_of(model: str, provider: str = "") -> tuple[float, float]:
+    return PRICES.get(model, UNKNOWN_ON_GROQ if provider == "groq" else UNKNOWN_PRICE)
 
 
 def _tokens(*texts: str) -> int:
@@ -83,9 +83,9 @@ class Metered(BaseProvider):
         return self.inner.available()
 
     def complete(self, system: str, user: str, *, json_mode: bool = False) -> LLMResult:
-        read, written = price_of(self.model)
+        read, written = price_of(self.model, self.name)
         about = _tokens(system, user)
-        most = (about * read + MOST_WRITTEN * written) / 1e6
+        most = (about * read + self.inner.most_written * written) / 1e6
         self.budget.hold(most)
         cost = 0.0
         try:

@@ -7,7 +7,16 @@ import pytest
 
 from argus.config.settings import Settings
 from argus.llm import spend
-from argus.llm.provider import BaseProvider, ClaudeProvider, FallbackProvider, LLMError, LLMResult, get_provider
+from argus.llm.provider import (
+    MAX_ANSWER,
+    BaseProvider,
+    ClaudeProvider,
+    FallbackProvider,
+    LLMError,
+    LLMResult,
+    build_provider,
+    get_provider,
+)
 from argus.llm.spend import Budget, LimitReached, Metered
 
 
@@ -48,7 +57,7 @@ def test_a_call_that_could_go_over_is_never_sent():
 
 def test_total_never_passes_the_limit():
     b = Budget(1.0)
-    p = Metered(Fake(used=(2_000, spend.MOST_WRITTEN)), b)
+    p = Metered(Fake(used=(2_000, MAX_ANSWER)), b)
     with pytest.raises(LimitReached):
         for _ in range(50):
             p.complete("s", "u" * 6_000)
@@ -171,3 +180,30 @@ def test_a_free_run_mentions_no_cost():
     r = ScanResult(target="t")
     _note_ai_cost(r)
     assert r.ai_cost is None and r.errors == []
+
+
+@pytest.mark.parametrize("name", ["groq", "openrouter", "claude", "gemini"])
+def test_the_longest_possible_answer_is_capped_or_budgeted_for(name, monkeypatch):
+    sent = {}
+
+    def post(url, json=None, **kw):
+        sent.update(json)
+        return httpx.Response(500, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    p = build_provider(name, Settings({"cloud": {f"{name}_key": "k"}}))
+    with pytest.raises(LLMError):
+        p.complete("s", "u")
+    cap = sent.get("max_tokens") or sent.get("generationConfig", {}).get("maxOutputTokens")
+    assert p.most_written == (cap or 65_536)
+    assert (cap is None) == (name == "groq")
+
+
+def test_default_limit_lets_every_provider_answer_even_with_an_unlisted_model():
+    from argus.config.defaults import DEFAULT_CONFIG
+
+    for name in ("groq", "openrouter", "claude", "gemini"):
+        p = build_provider(name, Settings({"cloud": {f"{name}_key": "k", f"{name}_model": "not-in-the-list"}}))
+        read, written = spend.price_of("not-in-the-list", name)
+        assert (8_000 * read + p.most_written * written) / 1e6 < DEFAULT_CONFIG["ai"]["limit_usd"]
