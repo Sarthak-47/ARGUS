@@ -7,6 +7,13 @@
     <language>en-us</language>
 <!-- items:start -->
     <item>
+      <title>1.15.0</title>
+      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.15.0</link>
+      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.15.0</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+      <description>Argus notices when code checks one organisation and then opens a record of another.</description>
+    </item>
+    <item>
       <title>1.14.0</title>
       <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.14.0</link>
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.14.0</guid>
@@ -138,13 +145,6 @@
       <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.30</guid>
       <pubDate>Thu, 13 Aug 2026 00:00:00 GMT</pubDate>
       <description>New app icon and logo mark (the eye-covered figure inside a compass ring) across every platform (Windows .ico, macOS .icns, all PNG sizes) and the in-app mark on the Live Attack idle screen.</description>
-    </item>
-    <item>
-      <title>1.2.29</title>
-      <link>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.29</link>
-      <guid>https://github.com/Sarthak-47/ARGUS/releases/tag/v1.2.29</guid>
-      <pubDate>Thu, 13 Aug 2026 00:00:00 GMT</pubDate>
-      <description>GUI: removed the "estimated watch" duration on Set the Watch — it was computed from placeholder multipliers with no real timing data behind them (a Deep sweep of the full roster showed 6.7h, which read as absurd).</description>
     </item>
 <!-- items:end -->
   </channel>
