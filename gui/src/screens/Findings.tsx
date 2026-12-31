@@ -2,7 +2,7 @@
 // slab runs into its own slice of the core. Layers it has nothing to do with
 // fold to a strip, so any number of them fits.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { coreModel, CopyButton, Glyph, plural, Seg, useWidth, word } from "../parts";
 import { codePlace, currentFinding, useStore } from "../store";
 import { isNew, severityWord, shortAddress, shortCurl, type Finding, type Report } from "../adapter";
@@ -10,13 +10,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { getStage } from "../scene/stage";
 import { tintCss } from "../scene/gl";
 
-type Filter = "all" | "in" | "suspected" | "read" | "new";
+type Filter = "all" | "in" | "read" | "check" | "new";
 const PER_PAGE = 11;
 const HOW: Record<string, string> = {
   flagged: "Reading the code had already marked this line. The attack proved it.",
   handler: "This is the function that answers that address.",
   "only-match": "This is the only line in the project that fits what the attack did.",
 };
+/** The group a finding is listed under. Known problems come first and need no heading. */
+const group = (f: Finding) => (f.state === "ignored" ? "Dismissed" : f.check ? "Worth checking" : "");
 const closed = (f: Finding) => f.state === "ignored" || !!f.aiDismissed;
 
 export function Findings() {
@@ -46,9 +48,9 @@ function List({ r }: { r: Report }) {
   const [filter, setFilter] = useState<Filter>("all");
   const groups = useMemo(() => {
     const all = r.findings, got = all.filter((f) => f.reach);
-    return { all, in: got, suspected: all.filter((f) => f.attack && !f.reach), read: all.filter((f) => !f.attack), new: all.filter((f) => isNew(f, comparison)) } as Record<Filter, Finding[]>;
+    return { all, in: got, read: all.filter((f) => !f.reach && !f.check), check: all.filter((f) => f.check), new: all.filter((f) => isNew(f, comparison)) } as Record<Filter, Finding[]>;
   }, [r, comparison]);
-  const options = ([["all", "All"], ["in", "Got in"], ["suspected", "Suspected"], ["read", "In files"], ["new", "New"]] as [Filter, string][])
+  const options = ([["all", "All"], ["in", "Got in"], ["read", "In files"], ["check", "To check"], ["new", "New"]] as [Filter, string][])
     .filter(([id]) => id === "all" || (groups[id].length > 0 && groups[id].length < groups.all.length)).map(([id, name]) => ({ id, name: `${name} ${groups[id].length}` }));
   const active = options.some((o) => o.id === filter) ? filter : "all", list = groups[active];
   const chosen = useStore(currentFinding), f = chosen && list.includes(chosen) ? chosen : list[0], at = list.indexOf(f);
@@ -109,13 +111,16 @@ function List({ r }: { r: Report }) {
         <h1>{`${word(r.findings.length)} ${r.findings.length === 1 ? "finding" : "findings"} in ${r.name}`}</h1>
         {options.length > 1 && <Seg label="Filter" value={active} options={options} onPick={(v) => { setFilter(v); if (!groups[v].includes(f)) select(groups[v][0].id); }} />}
         <div className="fl-list">
-          {shown.map((q) => {
-            const k = r.layers.findIndex((l) => l.id === q.layer);
+          {shown.map((q, i) => {
+            const k = r.layers.findIndex((l) => l.id === q.layer), g = group(q), head = g && active !== "check" && (i === 0 || group(shown[i - 1]) !== g);
             return (
-              <button key={q.id} className={`fr${closed(q) ? " gone" : ""}`} aria-pressed={q === f} onClick={() => select(q.id)} title={q.title}>
+              <Fragment key={q.id}>
+              {head && <h2 className="gh">{g} <span>{list.filter((o) => group(o) === g).length}</span></h2>}
+              <button className={`fr${closed(q) ? " gone" : ""}`} aria-pressed={q === f} onClick={() => select(q.id)} title={q.title}>
                 <Glyph n={n} from={q.attack ? 0 : k} to={q.reach === "source" ? source : k} proven={!!q.reach} />
                 <span><b>{q.title}</b><i><code>{where(q)}</code><em>{severityWord(q.severity)}{q.cvss != null && ` ${q.cvss}`}</em></i></span>
               </button>
+              </Fragment>
             );
           })}
         </div>
@@ -150,7 +155,7 @@ function Export() {
 function Head({ f, r }: { f: Finding; r: Report }) {
   const s = useStore(), [asking, setAsking] = useState(false), [why, setWhy] = useState("");
   useEffect(() => { setAsking(false); setWhy(""); }, [f.id]);
-  const how = f.chainOf ? `Combines ${f.chainOf} findings` : f.reach ? `Proven by ${f.by}` : f.attack ? `Suspected by ${f.by}` : `Found by reading`;
+  const how = f.chainOf ? `Combines ${f.chainOf} findings` : f.reach ? `Proven by ${f.by}` : f.check ? `Worth checking: ${f.by} couldn’t prove it` : `Found by reading`;
   const again = () => {
     const url = r.phase === "attack" ? r.target : f.endpoint.match(/https?:\/\/[^/\s]+/)?.[0] ?? "";
     s.setKind(r.phase === "attack" ? "app" : "repo");

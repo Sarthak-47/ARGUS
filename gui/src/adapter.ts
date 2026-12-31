@@ -35,6 +35,8 @@ export interface Finding {
   layer: LayerId;
   /** How deep a proven attack got. null: nothing was proven. */
   reach: "app" | "source" | null;
+  /** A suspicion for a person to look at: nothing proved it. */
+  check: boolean;
   /** An agent found it by attacking, rather than Argus reading it. */
   attack: boolean;
   /** The agent or check that found it. */
@@ -94,7 +96,7 @@ export interface EngineFinding {
   id?: string; title: string; severity: string; detector?: string; description?: string;
   file?: string | null; line?: number | null; endpoint?: string | null;
   evidence?: string; exploit?: string; fix?: string; cvss?: number | null; cwe?: string | null;
-  confirmed?: boolean; layer?: string; reach?: string | null;
+  confirmed?: boolean; confidence?: string; worth_checking?: boolean; layer?: string; reach?: string | null;
   poc?: { curl?: string; request?: string; response?: string } | null;
   compliance?: { asvs?: string; pci_dss?: string } | null;
   metadata?: {
@@ -122,7 +124,7 @@ const AGENT_OF: Record<string, string> = {
   dataexposure: "DataExposure", dataexposureagent: "DataExposure",
 };
 const CHECK_OF: [RegExp, string][] = [
-  [/^chain/, "Attack chain"], [/^iac/, "Container check"], [/^cicd/, "Pipeline check"], [/^supplychain/, "Supply chain check"],
+  [/^chain/, "Attack chain"], [/^data-rules/, "Access rule check"], [/^api-routes/, "Route check"], [/^iac/, "Container check"], [/^cicd/, "Pipeline check"], [/^supplychain/, "Supply chain check"],
   [/^secrets?|^history/, "Secret check"], [/^ai-directives|^directives/, "Hidden instruction check"], [/^semgrep/, "Semgrep"],
   [/^rule/, "Code rule"], [/^npm|^pip|^osv|^deps|^cargo|^go/, "Dependency check"], [/^license/, "Licence check"],
   [/^model/, "Model file check"], [/^llm|^deep/, "Model review"], [/^image/, "Image check"], [/^malware|^registry|^package/, "Package check"],
@@ -168,6 +170,8 @@ export function mapFinding(f: EngineFinding, i: number): Finding {
   return {
     id: f.id || `f${i}`, severity: severity(f.severity), title: f.title.trim(),
     layer: f.layer ?? (f.endpoint && !f.file ? "app" : "source"), reach, attack: by.agent || (!!f.endpoint && !f.file), by: by.name,
+    // Reports saved before 1.7 don't say, so work it out the same way the engine does.
+    check: f.worth_checking ?? (!f.confirmed && !m.proven_by && (f.confidence === "low" || f.layer === "app" || (!!f.endpoint && !f.file))),
     cvss: f.cvss ?? null, description: (f.description ?? "").trim(), impact: (f.exploit ?? "").trim(), evidence: (f.evidence ?? "").trim(),
     request: shortRequest(f.poc?.request ?? ""), response: (f.poc?.response ?? "").trim(), curl: f.poc?.curl ?? "", fix: (f.fix ?? "").trim(),
     endpoint: f.endpoint ?? "", file: f.file ?? "", line: f.line ?? null, source: m.source ?? null, provenBy: m.proven_by ?? null,
@@ -179,10 +183,10 @@ export function mapFinding(f: EngineFinding, i: number): Finding {
   };
 }
 
-/** Attacks that got in first, then the most serious. */
+/** Attacks that got in first, then the most serious. What needs a look comes after what is known. */
 export function byWeight(a: Finding, b: Finding): number {
   const closed = (f: Finding) => (f.state === "ignored" || f.aiDismissed ? 1 : 0), depth = (f: Finding) => (f.reach === "source" ? 0 : f.reach === "app" ? 1 : 2);
-  return closed(a) - closed(b) || Number(!a.reach) - Number(!b.reach) || severityRank(a.severity) - severityRank(b.severity) || depth(a) - depth(b) || (b.cvss ?? 0) - (a.cvss ?? 0);
+  return closed(a) - closed(b) || Number(a.check) - Number(b.check) || Number(!a.reach) - Number(!b.reach) || severityRank(a.severity) - severityRank(b.severity) || depth(a) - depth(b) || (b.cvss ?? 0) - (a.cvss ?? 0);
 }
 
 export function mapReport(j: EngineReport): Report {

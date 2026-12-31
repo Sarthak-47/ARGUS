@@ -205,6 +205,8 @@ h1, h2 { font-family: var(--display); font-weight: 850; font-stretch: 125%; lett
 .findings .seg button { padding: 9px 4px; font-size: 14.5px; }
 .fl-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 12px 0 10px; }
 .fr { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: center; width: calc(100% + 24px); margin-left: -12px; padding: 3px 12px; border-radius: 14px; flex: 1 1 0; min-height: 0; max-height: 66px; }
+.gh { flex: none; font-size: 15px; padding: 9px 0 3px; }
+.gh span { color: var(--mute); }
 .fr .gl { width: 24px; height: 28px; }
 .fr b { display: block; font-weight: 600; font-size: 16.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fr i { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-style: normal; color: var(--mute); }
