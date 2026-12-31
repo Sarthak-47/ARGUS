@@ -19,7 +19,7 @@ calling, or whose record it is. It reads the code only and sends nothing.
 - **SQL that spans several lines** with values put straight into it, in
   JavaScript, TypeScript and Python.
 
----
+## [1.5.0] — 2026-12-31
 
 Argus now reads your Supabase and Firebase access rules and tells you who can
 reach your data. It only reads your project's files: it never connects to your
