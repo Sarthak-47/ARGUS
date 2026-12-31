@@ -56,19 +56,37 @@ def fix(
     pr: bool = typer.Option(False, "--pr", help="With --apply: commit the fixes to a new branch, push it, and open a GitHub pull request. Needs `gh auth login` or a GH_TOKEN/GITHUB_TOKEN env var, and a clean working tree."),
     finding: Optional[str] = typer.Option(None, "--finding", help="Write one change for this finding id from the last scan. Add --apply to save the change you were shown."),
     undo: bool = typer.Option(False, "--undo", help="Put back the file changed by the last --finding ... --apply."),
+    test: bool = typer.Option(False, "--test", help="With --finding, once the hole is closed: write a test for your project that fails if it comes back. Add --apply to save the test you were shown. No AI needed."),
     as_json: bool = typer.Option(False, "--json", help="With --finding or --undo: print the result as one line of JSON."),
 ) -> None:
     """Generate LLM-written patches for fixable findings; preview or apply them."""
     if finding or undo:
         from argus.commands.fix_cmd import run_fix_one
 
-        run_fix_one(finding, apply=apply, undo=undo, as_json=as_json)
+        run_fix_one(finding, apply=apply, undo=undo, as_json=as_json, test=test and not undo)
         return
     if not target:
         raise typer.BadParameter("give a repo path, or --finding with an id from the last scan")
     from argus.pipeline import run_fix
 
     run_fix(target, apply=apply, pr=pr)
+
+
+@app.command()
+def recheck(
+    file: str = typer.Argument(..., help="The file the hole was in, from the project's top folder."),
+    check: str = typer.Option(..., "--check", help="The check that found it, for example rule:py-eval."),
+    cwe: Optional[str] = typer.Option(None, "--cwe", help="Also count other holes of this kind, for example CWE-89."),
+    allow: int = typer.Option(0, "--allow", min=0, help="How many holes of this kind were left in the file on purpose."),
+    root: str = typer.Option(".", "--root", help="The project's top folder."),
+) -> None:
+    """Has a closed hole come back? Repeats one check on one file, for the tests `argus fix --test` writes.
+
+    Exits with 0 if it's still closed, 1 if it's back and 2 if it couldn't be checked.
+    """
+    from argus.commands.fix_cmd import run_recheck
+
+    run_recheck(file, root=root, check=check, cwe=cwe, allow=allow)
 
 
 @app.command()

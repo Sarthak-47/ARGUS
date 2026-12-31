@@ -328,4 +328,7 @@ def undo() -> dict:
         raise PatchError("The file changed after the save. Undo it in your editor or with git.")
     path.write_bytes(original)
     _store({**p, "saved": False})
-    return {k: p.get(k) for k in _SHOWN}
+    from argus.prooftest import take_back
+
+    # A test for a hole that is open again would only fail.
+    return {**{k: p.get(k) for k in _SHOWN}, "test_removed": take_back(p["finding"])}
