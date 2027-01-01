@@ -5,6 +5,15 @@ All notable changes to Argus are documented here. Format loosely follows
 
 ## [Unreleased]
 
+Argus notices records of another organisation in Python code too.
+
+### Added
+- **Another organisation's record, in Python.** The check from 1.15.0 now also
+  reads FastAPI, Flask and Django apps: code that checks the organisation you
+  name and then opens a record by its id alone. It follows dependencies,
+  decorators, permission classes, services and plain SQL. It only reads the
+  code, and stays silent when it can't tell.
+
 ## [1.15.0] — 2027-01-01
 
 Argus notices when code checks one organisation and then opens a record of another.
