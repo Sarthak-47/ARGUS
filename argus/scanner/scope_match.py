@@ -6,6 +6,8 @@
 The caller chooses both ids. When nothing ties them together, naming your own
 organisation opens the door to everyone else's records. Anything that could be
 such a tie counts as one, also when it can't be followed.
+
+This is the JavaScript and TypeScript side; ``scope_match_py`` reads Python.
 """
 
 from __future__ import annotations
@@ -15,13 +17,13 @@ from collections.abc import Callable, Iterable, Iterator
 
 from argus.scanner.js_source import arguments, balanced
 
-_WIDE = r"(?:org(?:ani[sz]ation)?|team|workspace|tenant|company|business|agency)"
-_NARROW = r"(?:project|site|store|shop|group|space)"
+WIDE = r"(?:org(?:ani[sz]ation)?|team|workspace|tenant|company|business|agency)"
+NARROW = r"(?:project|site|store|shop|group|space)"
 _KEY = r"_?(?:id|slug|uuid|key)"
-_SCOPE = re.compile(rf"(?i)^(?:\w*_)?(?:\w*(?:current|active|target|parent))?(?:({_WIDE})|{_NARROW}){_KEY}$")
-_SCOPE_WORD = re.compile(rf"(?i)(?<![a-z])(?:{_WIDE}|{_NARROW})s?(?:{_KEY})?(?![a-z])|(?:Org(?:ani[sz]ation)?|Team|Workspace|Tenant|Company|Project)(?:Id|Slug)")
+SCOPE = re.compile(rf"(?i)^(?:\w*_)?(?:\w*(?:current|active|target|parent))?(?:({WIDE})|{NARROW}){_KEY}$")
+_SCOPE_WORD = re.compile(rf"(?i)(?<![a-z])(?:{WIDE}|{NARROW})s?(?:{_KEY})?(?![a-z])|(?:Org(?:ani[sz]ation)?|Team|Workspace|Tenant|Company|Project)(?:Id|Slug)")
 _RECORD = re.compile(r"^(?:id|\w+Id|\w+_id|uuid|\w+U[uU]id)$")
-_PERSON = re.compile(r"(?i)^(?:user|owner|author|assignee|creator|actor|created_?by|customer|clerk|stripe|external)")
+PERSON = re.compile(r"(?i)^(?:user|owner|author|assignee|creator|actor|created_?by|customer|clerk|stripe|external)")
 _WHO = re.compile(r"(?i)\b(?:ctx|context|session|auth|current_?user|user_?id|user|viewer|actor|me|req|request|principal)\b")
 
 # Where what the caller sends comes from.
@@ -47,7 +49,7 @@ Find = Callable[[str], "tuple[str, Find] | None"]
 
 def names_scope(code: str) -> bool:
     """Whether an organisation's id is named here at all."""
-    return any(_SCOPE.match(word) for word in set(re.findall(r"\w+", code)))
+    return any(SCOPE.match(word) for word in set(re.findall(r"\w+", code)))
 
 
 def _mark(code: str, names: Iterable[str]) -> str:
@@ -64,7 +66,7 @@ def _mark(code: str, names: Iterable[str]) -> str:
 
 
 def _rename(code: str, local: dict[str, str]) -> str:
-    wanted = {a: n for a, n in local.items() if _RECORD.match(n) or _SCOPE.match(n)}
+    wanted = {a: n for a, n in local.items() if _RECORD.match(n) or SCOPE.match(n)}
     if wanted:
         code = re.sub(rf"(?<![\w.§'\"`])({'|'.join(map(re.escape, wanted))})\b(?![\w§'\"`]|\s*\??:)", lambda m: f"§{wanted[m.group(1)]}§", code)
         code = re.sub(rf"(:\s*)({'|'.join(map(re.escape, wanted))})\b(?=\s*[,}})])", lambda m: f"{m.group(1)}§{wanted[m.group(2)]}§", code)
@@ -163,12 +165,12 @@ def other_scope(code: str, names: Iterable[str] = (), checked: Iterable[str] = (
     ``find`` looks up a function this code calls.
     """
     code = _mark(code, names)
-    if not any(_SCOPE.match(s) for s in (*_MARK.findall(code), *checked)):
+    if not any(SCOPE.match(s) for s in (*_MARK.findall(code), *checked)):
         return None
     if find:
         code = _follow(code, find)
     sent = set(_MARK.findall(code))
-    scopes = {s for s in sent | set(checked) if _SCOPE.match(s)}
+    scopes = {s for s in sent | set(checked) if SCOPE.match(s)}
     if not scopes:
         return None
     calls = list(_calls(code))
@@ -187,9 +189,9 @@ def other_scope(code: str, names: Iterable[str] = (), checked: Iterable[str] = (
         if _SCOPE_WORD.fullmatch(word) and not re.match(r"(?i)ctx|context|session|auth|req|user|member|this|prisma|db|tx|schema|t$", owner) \
                 and not re.search(rf"eq\(\s*{re.escape(owner)}\.{word}\b", code):
             return None
-    if re.search(rf"\{{[^{{}}]*\b\w*(?i:(?:{_WIDE}|{_NARROW}){_KEY})\b[^{{}}]*\}}\s*=(?!\s*(?:{_SENT}|await\s+\w+\.json|[\w.]+\.(?:safeP|p)arse))", said):
+    if re.search(rf"\{{[^{{}}]*\b\w*(?i:(?:{WIDE}|{NARROW}){_KEY})\b[^{{}}]*\}}\s*=(?!\s*(?:{_SENT}|await\s+\w+\.json|[\w.]+\.(?:safeP|p)arse))", said):
         return None
-    wide = {s for s in known if (m := _SCOPE.match(s)) and m.group(1)}
+    wide = {s for s in known if (m := SCOPE.match(s)) and m.group(1)}
     for about, writes, by in _picks(code):
         ids = set(_MARK.findall(by))
         if len(ids) != 1:
@@ -199,10 +201,10 @@ def other_scope(code: str, names: Iterable[str] = (), checked: Iterable[str] = (
         if not (writes or reads or _changed(code, held[1:])):
             continue
         scope = next(iter(sorted(wide or known)))
-        if record in known or not _RECORD.match(record) or _PERSON.match(record) or (_SCOPE.match(record) and not (wide and not _SCOPE.match(record).group(1))):
+        if record in known or not _RECORD.match(record) or PERSON.match(record) or (SCOPE.match(record) and not (wide and not SCOPE.match(record).group(1))):
             continue
         plain = re.sub(rf"(?:\b\w+\s*:\s*)?§{record}§", " ", by)
-        if _SCOPE_WORD.search(plain) or _WHO.search(plain) or re.search(r"\b\w+Id\s*:", plain) or re.search(rf"(?i){_WIDE}s?$" if wide else rf"(?i)(?:{_WIDE}|{_NARROW})s?$", re.split(r"[.(,)]", about.strip(")"))[-1].strip()):
+        if _SCOPE_WORD.search(plain) or _WHO.search(plain) or re.search(r"\b\w+Id\s*:", plain) or re.search(rf"(?i){WIDE}s?$" if wide else rf"(?i)(?:{WIDE}|{NARROW})s?$", re.split(r"[.(,)]", about.strip(")"))[-1].strip()):
             continue
         if re.search(rf"[=!]==?\s*§{record}§|§{record}§\s*[=!]==?\s*(?!null|undefined|['\"])", code):
             continue  # found in a list that was looked up another way
@@ -234,4 +236,4 @@ def _ties(name: str, inside: str, held: str) -> bool:
         if not re.search(rf"(?<![\w.]){held}(?!\w|\s*:)", inside):
             return False
     rest = re.sub(rf"(?<![\w.]){held}(?!\w)", " ", inside)
-    return bool(any(_RECORD.match(n) or _SCOPE.match(n) for n in _MARK.findall(rest)) or _WHO.search(rest) or _SCOPE_WORD.search(rest))
+    return bool(any(_RECORD.match(n) or SCOPE.match(n) for n in _MARK.findall(rest)) or _WHO.search(rest) or _SCOPE_WORD.search(rest))

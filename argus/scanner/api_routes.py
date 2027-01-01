@@ -24,8 +24,7 @@ from __future__ import annotations
 import ast
 import os
 import re
-import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,8 +33,10 @@ from argus.models import Finding, Severity
 from argus.scanner.django_routes import django
 from argus.scanner.js_source import JS_EXT, Project, arguments, balanced, function, strip_comments
 from argus.scanner.node_routes import nest, trpc
+from argus.scanner.py_source import FUNCTION, PyProject, last, parse
 from argus.scanner.route_readers import laravel, rails, spring
 from argus.scanner.scope_match import Find, names_scope, other_scope
+from argus.scanner.scope_match_py import function_route
 
 MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = {"test", "tests", "__tests__", "__mocks__", "e2e", "cypress", "spec", "fixtures", "examples", "example",
@@ -109,6 +110,7 @@ class _Route:
     source: str = ""        # the handler as written, when ``body`` was changed to judge it
     sent: tuple[str, ...] = ()   # local names that hold what the caller sent
     find: Find | None = None     # looks up the functions ``source`` calls
+    other: Callable[[], tuple[str, str] | None] | None = None   # Python: the ids ``other_scope`` would give
 
     @property
     def asks(self) -> bool:
@@ -232,16 +234,25 @@ def _next(rel: str, text: str) -> list[_Route]:
 _PY_METHODS = {"get", "post", "put", "patch", "delete", "route", "api_route"}
 
 
-def _python(rel: str, text: str) -> tuple[list[_Route], bool]:
-    """Routes in one file, and whether it puts a guard in front of the whole app."""
+def _python(rel: str, text: str, project: PyProject, behind: dict[str, list[tuple[str, ast.AST]]]) -> tuple[list[_Route], bool]:
+    """Routes in one file, and whether it puts a guard in front of the whole app.
+
+    ``behind`` collects the dependencies an app puts in front of the routers of other files."""
     if not re.search(r"\b(?:fastapi|flask|APIRouter|Blueprint)\b", text):
         return [], False
-    try:
-        with warnings.catch_warnings():  # their stray backslashes are not our news
-            warnings.simplefilter("ignore")
-            tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
+    file = project.files.get(rel)
+    tree = file.tree if file else parse(text)
+    if not tree:
         return [], False
+    routers: dict[str, tuple[str, list[ast.AST]]] = {}   # router -> its part of the address, what it puts in front
+    hooks = [n for n in tree.body if isinstance(n, FUNCTION) and any(last(d) in ("before_request", "before_app_request") for d in n.decorator_list)]
+    for name, value in file.values.items() if file else ():
+        if isinstance(value, ast.Call) and last(value.func) in ("APIRouter", "Blueprint", "FastAPI"):
+            keys = {k.arg: k.value for k in value.keywords}
+            prefix = keys.get("prefix") or keys.get("url_prefix")
+            deps = keys.get("dependencies")
+            routers[name] = (prefix.value if isinstance(prefix, ast.Constant) and isinstance(prefix.value, str) else "",
+                             list(deps.elts) if isinstance(deps, (ast.List, ast.Tuple)) else [])
     # SQLAlchemy's session is everywhere in these files and says nothing about a login.
     flask_session = bool(re.search(r"from\s+flask\s+import[^\n]*\bsession\b", text))
 
@@ -256,9 +267,13 @@ def _python(rel: str, text: str) -> tuple[list[_Route], bool]:
             if signs(*(k.value for k in node.keywords if k.arg == "dependencies")):
                 whole_file |= called.endswith("APIRouter")
                 whole_app |= called.endswith(("FastAPI", "include_router"))
+            if called.endswith("include_router") and node.args and isinstance(node.args[0], ast.Attribute) and file:
+                deps = next((k.value for k in node.keywords if k.arg == "dependencies"), None)
+                if isinstance(deps, (ast.List, ast.Tuple)) and (there := project.module(file, ast.unparse(node.args[0].value))):
+                    behind.setdefault(there.rel, []).extend((rel, d) for d in deps.elts)
             if called.endswith("add_middleware") and signs(*node.args):
                 whole_app = True
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not isinstance(node, FUNCTION):
             continue
         doc = node.body[1:] if ast.get_docstring(node) else node.body
         body = "\n".join(ast.unparse(n) for n in doc)
@@ -276,8 +291,16 @@ def _python(rel: str, text: str) -> tuple[list[_Route], bool]:
                 verb = next((v for v in ("DELETE", "PUT", "PATCH", "POST") if v in methods), "GET")
             guards = " ".join([ast.unparse(node.args), *(ast.unparse(d) for d in node.decorator_list if d is not deco),
                                *(ast.unparse(k.value) for k in deco.keywords if k.arg == "dependencies")])
-            routes.append(_Route(verb, deco.args[0].value, rel, node.lineno, guards, body,
-                                 session_is_db=not flask_session))
+            route = _Route(verb, deco.args[0].value, rel, node.lineno, guards, body, session_is_db=not flask_session)
+            prefix, front = routers.get(name.rsplit(".", 1)[0], ("", []))
+            own = next((k.value.elts for k in deco.keywords if k.arg == "dependencies" and isinstance(k.value, (ast.List, ast.Tuple))), [])
+            fast = not re.search(r"\bflask\b", text)
+
+            def other(r: _Route = route, node: ast.AST = node, path: str = prefix + route.path, fast: bool = fast,
+                      front: list = [*((rel, n) for n in (*front, *own)), *((rel, h) for h in hooks)]) -> tuple[str, str] | None:
+                return function_route(project, rel, node, path, r.method == "GET", "fastapi" if fast else "flask", [*behind.get(rel, []), *front])
+            route.other = other
+            routes.append(route)
     for r in routes:
         r.guarded = whole_file
     return routes, whole_app
@@ -351,6 +374,9 @@ def judge(routes: list[_Route], whole_app: bool = False, project: Project | None
     found: list[Finding] = []
     if whole_app:
         checked, unchecked = routes, []
+    # A check that only following the code can see: it says more than the name of a guard.
+    seen = [(r, ids) for r in unchecked if r.other and (ids := _other_scope(r, project))]
+    unchecked = [r for r in unchecked if all(r is not s for s, _ in seen)]
     if unchecked and not checked:
         if len(unchecked) >= 3:
             first = unchecked[0]
@@ -395,7 +421,8 @@ def judge(routes: list[_Route], whole_app: bool = False, project: Project | None
                 "and user_id = the signed-in user, and answer 404 when nothing matches.",
             cwe="CWE-639", confidence="medium", metadata={"routes": [r.name for r in group]}))
     told = {id(r) for r in (*unchecked, *no_owner)}
-    other = [(r, ids) for r in routes if id(r) not in told and r.file.endswith(JS_EXT) and (ids := _other_scope(r, project))]
+    told |= {id(r) for r, _ in seen}
+    other = seen + [(r, ids) for r in routes if id(r) not in told and (r.other or r.file.endswith(JS_EXT)) and (ids := _other_scope(r, project))]
     for file, group in _by_file([r for r, _ in other]):
         scope, record = next(ids for r, ids in other if r is group[0])
         found.append(Finding(
@@ -412,6 +439,8 @@ def judge(routes: list[_Route], whole_app: bool = False, project: Project | None
 
 
 def _other_scope(r: _Route, project: Project | None = None) -> tuple[str, str] | None:
+    if r.other:
+        return None if _ROW_SECURITY.search(r.body) or re.search(r"(?i)admin", r.path + r.file) else r.other()
     code = r.source or r.body
     if not names_scope(r.path + code + r.body) or _ROW_SECURITY.search(code) or re.search(r"(?i)admin", r.path + r.file):
         return None
@@ -490,12 +519,15 @@ def scan_api_routes(root: Path) -> list[Finding]:
             if low.endswith(_SERVER_FILE):
                 server[path.suffix.lower()][rel] = text
             elif low.endswith(".py"):
-                got, guards = _python(rel, text)
                 python[rel] = text
-                routes["py"] += got
-                whole["py"] |= guards
             else:
                 js[rel] = strip_comments(text)
+    py = PyProject({rel: text for rel, text in python.items() if "/migrations/" not in rel})
+    behind_py: dict[str, list[tuple[str, ast.AST]]] = {}
+    for rel, text in python.items():
+        got, guards = _python(rel, text, py, behind_py)
+        routes["py"] += got
+        whole["py"] |= guards
     project, prefixes = Project(root, js), []
     mounts: dict[str, dict[str, str]] = {}
     for rel, text in js.items():
@@ -525,7 +557,7 @@ def scan_api_routes(root: Path) -> list[Finding]:
         r.guarded |= any(p and r.path.startswith(p) for p in prefixes)
     for ext, read in ((".java", spring), (".php", laravel), (".rb", rails)):
         routes[ext], whole[ext] = read(server[ext], _Route)
-    routes["django"], whole["django"] = django(python, _Route)
+    routes["django"], whole["django"] = django(py, _Route)
     routes["nest"], whole["nest"] = nest(js, _Route)
     routes["trpc"], whole["trpc"] = trpc(project, _Route), False
     return [f for lang in routes for f in judge(routes[lang], whole[lang], project)]
